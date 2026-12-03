@@ -2,82 +2,160 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderDialog" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
+Private Const LBL_TARGETS_NAME = "lblTargets"
+Private Const CTRL_LEFT_SIDEBAR_GRID_NAME = "grdTargets"
+Private Const LBL_MAPPINGS_NAME = "lblMappings"
+Private Const CTRL_MAPPINGS_GRID_NAME = "grdMappings"
+Private Const CTRL_BTN_MAPPING_ADD = "cmdAdd"
+Private Const CTRL_BTN_MAPPING_EDIT = "cmdEdit"
+Private Const CTRL_BTN_MAPPING_DELETE = "cmdDelete"
+Private Const CTRL_BTN_MAPPING_CLOSE = "cmdClose"
+
 ' User interface: main list, grid, edit dialog and event listeners.
 
 Public Sub BuildMainDialog()
-    Dim oModel As Object, oGridModel As Object, oCols As Object, oCol As Object
-    Dim oToolkit As Object, oGrid As Object
-    oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
-    oModel.Width = 390 : oModel.Height = 230 : oModel.Title = "Placeholders"
+    Dim MainDlgModel As Object : MainDlgModel = CreateMainDialogModel()
+              
+    Call AddControl(MainDlgModel, LBL_TARGETS_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 6, 5, 112, 12, "Target documents")
+    Call AddControl(MainDlgModel, LBL_MAPPINGS_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 128, 5, 250, 12, "Placeholders")
+    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_ADD, "com.sun.star.awt.UnoControlButtonModel", 128, 201, 52, 18, "Add")
+    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_EDIT, "com.sun.star.awt.UnoControlButtonModel", 184, 201, 52, 18, "Edit")
+    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_DELETE, "com.sun.star.awt.UnoControlButtonModel", 240, 201, 58, 18, "Delete")
+    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_CLOSE, "com.sun.star.awt.UnoControlButtonModel", 320, 201, 58, 18, "Close")
 
-    Call AddControl(oModel, "lblTargets", "com.sun.star.awt.UnoControlFixedTextModel", 6, 5, 112, 12, "Target documents")
-    oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
-    oGridModel.Name = "grdTargets"
-    oGridModel.PositionX = 6 : oGridModel.PositionY = 19
-    oGridModel.Width = 112 : oGridModel.Height = 176
-    oGridModel.ShowRowHeader = False
-    oGridModel.SelectionModel = 1
-    oCols = oGridModel.ColumnModel
-    Call AddGridColumn(oCols, "Target Document", 108)
-    oModel.insertByName("grdTargets", oGridModel)
-    Call AddControl(oModel, "lblMappings", "com.sun.star.awt.UnoControlFixedTextModel", 128, 5, 250, 12, "Placeholders")
-    Call AddControl(oModel, "cmdAdd", "com.sun.star.awt.UnoControlButtonModel", 128, 201, 52, 18, "Add")
-    Call AddControl(oModel, "cmdEdit", "com.sun.star.awt.UnoControlButtonModel", 184, 201, 52, 18, "Edit")
-    Call AddControl(oModel, "cmdDelete", "com.sun.star.awt.UnoControlButtonModel", 240, 201, 58, 18, "Delete")
-    Call AddControl(oModel, "cmdClose", "com.sun.star.awt.UnoControlButtonModel", 320, 201, 58, 18, "Close")
-
-    oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
-    oGridModel.Name = "grdMappings"
-    oGridModel.PositionX = 128 : oGridModel.PositionY = 19
-    oGridModel.Width = 250 : oGridModel.Height = 176
-    oGridModel.ShowRowHeader = False
-    oGridModel.SelectionModel = 1
-    oCols = oGridModel.ColumnModel
-    Call AddGridColumn(oCols, "Name", 78)
-    Call AddGridColumn(oCols, "Source Document", 100)
-    Call AddGridColumn(oCols, "Source Range", 72)
-    oModel.insertByName("grdMappings", oGridModel)
+	Dim LeftSideBarGridModel as Object : LeftSideBarGridModel = CreateLeftSideBarModel(MainDlgModel)
+    MainDlgModel.insertByName(CTRL_LEFT_SIDEBAR_GRID_NAME, LeftSideBarGridModel)
+    
+    Dim MappingsGridModel as Object : MappingsGridModel = CreateMappingsGridModel(MainDlgModel)
+    MainDlgModel.insertByName(CTRL_MAPPINGS_GRID_NAME, MappingsGridModel)
 
     gMain = CreateUnoService("com.sun.star.awt.UnoControlDialog")
-    gMain.setModel(oModel)
-    oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
-    gMain.createPeer(oToolkit, Null)
+    gMain.setModel(MainDlgModel)
 
-    gMain.getControl("grdTargets").addSelectionListener(CreateUnoListener("PH_", "com.sun.star.awt.grid.XGridSelectionListener"))
-    gMain.getControl("cmdAdd").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gMain.getControl("cmdEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gMain.getControl("cmdDelete").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gMain.getControl("cmdClose").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gCurrentTarget = ""
+    Dim Toolkit As Object : Toolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    gMain.createPeer(Toolkit, Null)
+
+    gMain.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME) _
+    	.addSelectionListener(CreateUnoListener("PH_", "com.sun.star.awt.grid.XGridSelectionListener"))
+    	
+    gMain.getControl(CTRL_BTN_MAPPING_ADD) _
+    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	
+    gMain.getControl(CTRL_BTN_MAPPING_EDIT) _
+    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	
+    gMain.getControl(CTRL_BTN_MAPPING_DELETE) _
+    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	
+    gMain.getControl(CTRL_BTN_MAPPING_CLOSE) _
+    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    
+    ' gCurrentTarget = ""
     Call RefreshTargetList()
     Call RefreshGrid()
 End Sub
 
+Private Function CreateMainDialogModel() as Object
+	Dim oDlgModel As Object : oDlgModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+	
+	With oDlgModel
+    	.Width = 390
+    	.Height = 230
+    	.Title = "Placeholders"
+    End With
+    
+    CreateMainDialogModel = oDlgModel
+End Function
 
-Public Sub AddControl(oDialogModel As Object, sName As String, sService As String, _
-                       nX As Integer, nY As Integer, nW As Integer, nH As Integer, sLabel As String)
-    Dim oModel As Object
-    oModel = oDialogModel.createInstance(sService)
-    oModel.Name = sName : oModel.PositionX = nX : oModel.PositionY = nY
-    oModel.Width = nW : oModel.Height = nH
-    If sService = "com.sun.star.awt.UnoControlFixedTextModel" Or sService = "com.sun.star.awt.UnoControlButtonModel" Then
-        oModel.Label = sLabel
-    ElseIf sService = "com.sun.star.awt.UnoControlListBoxModel" Then
-        oModel.Dropdown = False : oModel.MultiSelection = False
-    ElseIf sService = "com.sun.star.awt.UnoControlEditModel" Then
-        oModel.Text = sLabel
+Private Function CreateLeftSideBarModel(DialogModel as Object) as Object
+	Dim GridModel As Object : GridModel = DialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+    
+    With GridModel
+    	.Name = CTRL_LEFT_SIDEBAR_GRID_NAME
+    	.PositionX = 6
+    	.PositionY = 19
+    	.Width = 112
+    	.Height = 176
+    	.ShowRowHeader = False
+    	.SelectionModel = 1
+    End With
+    
+    AddGridColumn(GridModel, "Target Document", 108)
+        
+    CreateLeftSideBarModel = GridModel	
+End Function
+
+
+Private Function CreateMappingsGridModel(DialogModel as Object) as Object
+	Dim GridModel as Object : GridModel = DialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+	
+	With GridModel
+    	.Name = CTRL_MAPPINGS_GRID_NAME
+    	.PositionX = 128
+    	.PositionY = 19
+    	.Width = 250
+    	.Height = 176
+    	.ShowRowHeader = False
+    	.SelectionModel = 1
+    End With
+        
+    Call AddGridColumn(GridModel, "Name", 78)
+    Call AddGridColumn(GridModel, "Source Document", 100)
+    Call AddGridColumn(GridModel, "Source Range", 72)
+    
+    CreateMappingsGridModel = GridModel
+End Function
+
+Public Sub AddControl(_
+	DialogModel As Object, _
+	ModelName As String, _
+	Service As String, _
+    PosX As Integer, _
+    PosY As Integer, _
+    Width As Integer, _
+    Height As Integer, _
+    Label As String _
+)
+    Dim Model As Object : Model = DialogModel.createInstance(Service)
+    
+    With Model
+    	.Name = ModelName
+    	.PositionX = PosX
+    	.PositionY = PosY
+    	.Width = Width
+    	.Height = Height
+    End With
+    
+    If Service = "com.sun.star.awt.UnoControlFixedTextModel" _
+    	Or Service = "com.sun.star.awt.UnoControlButtonModel" _
+    Then
+        Model.Label = Label
     End If
-    oDialogModel.insertByName(sName, oModel)
+    
+    If Service = "com.sun.star.awt.UnoControlEditModel" Then
+        Model.Text = Label
+    End If
+    
+    If Service = "com.sun.star.awt.UnoControlListBoxModel" Then
+        Model.Dropdown = False 
+        Model.MultiSelection = False
+    End if
+    
+    DialogModel.insertByName(ModelName, Model)
 End Sub
 
 
-Public Sub AddGridColumn(oColumns As Object, sTitle As String, nWidth As Long)
-    Dim oColumn As Object
-    oColumn = oColumns.createColumn()
-    oColumn.Title = sTitle
-    oColumn.ColumnWidth = nWidth
-    oColumn.Resizeable = True
-    oColumns.addColumn(oColumn)
+Public Sub AddGridColumn(GridModel As Object, Title As String, Width As Long)
+    Dim Columns As Object : Columns = GridModel.ColumnModel  
+    Dim aColumn As Object : aColumn = Columns.createColumn()
+    
+    With aColumn
+    	.Title = Title
+	    .ColumnWidth = Width
+	    .Resizeable = True	
+    End With
+    
+    Columns.addColumn(aColumn)
 End Sub
 
 
