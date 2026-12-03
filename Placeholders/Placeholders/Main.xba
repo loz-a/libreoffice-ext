@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Main" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Shared state for the Placeholders extension.
+Global gCount As Long
+Global gNames() As String, gTargets() As String, gSources() As String, gRanges() As String
+Global gMain As Object, gEdit As Object, gEditingIndex As Long
+Global gCurrentTarget As String, gBusy As Boolean
+Global gTargetItems() As String, gTargetCount As Long
+
+' Entry point exposed by the extension menu.
+Public Sub ShowManager()
+    Call LoadData()
+    Call BuildMainDialog()
+    gMain.Execute()
+    gMain.dispose()
+    gMain = Nothing
+End Sub
+</script:module>

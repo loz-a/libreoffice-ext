@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderManager" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' CRUD operations for placeholder records.
+Public Function SavePlaceholder(sName As String, sTarget As String, sSource As String, sRange As String, nEditingIndex As Long) As Boolean
+    Dim i As Long
+    SavePlaceholder = False
+    sName = Trim(sName)
+    sTarget = Trim(sTarget)
+    sSource = Trim(sSource)
+    sRange = Trim(sRange)
+    If sName = "" Or sTarget = "" Or sSource = "" Or sRange = "" Then
+        MsgBox "Fill in all four fields.", 48, "Placeholders"
+        Exit Function
+    End If
+    If InStr(sName, "{") &gt; 0 Or InStr(sName, "}") &gt; 0 Then
+        MsgBox "Enter the name without curly braces.", 48, "Placeholders"
+        Exit Function
+    End If
+    For i = 0 To gCount - 1
+        If i &lt;&gt; nEditingIndex And LCase(gNames(i)) = LCase(sName) And gTargets(i) = sTarget Then
+            MsgBox "This placeholder already exists for the selected target document.", 48, "Placeholders"
+            Exit Function
+        End If
+    Next i
+    If nEditingIndex &lt; 0 Then
+        If gCount = 0 Then
+            ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
+        Else
+            ReDim Preserve gNames(gCount) : ReDim Preserve gTargets(gCount)
+            ReDim Preserve gSources(gCount) : ReDim Preserve gRanges(gCount)
+        End If
+        nEditingIndex = gCount
+        gCount = gCount + 1
+    End If
+    gNames(nEditingIndex) = sName
+    gTargets(nEditingIndex) = sTarget
+    gSources(nEditingIndex) = sSource
+    gRanges(nEditingIndex) = sRange
+    gCurrentTarget = sTarget
+    Call SaveData()
+    SavePlaceholder = True
+End Function
+
+Public Function DeletePlaceholder(nIndex As Long) As Boolean
+    Dim i As Long
+    DeletePlaceholder = False
+    If nIndex &lt; 0 Or nIndex &gt;= gCount Then Exit Function
+    For i = nIndex To gCount - 2
+        gNames(i) = gNames(i + 1)
+        gTargets(i) = gTargets(i + 1)
+        gSources(i) = gSources(i + 1)
+        gRanges(i) = gRanges(i + 1)
+    Next i
+    gCount = gCount - 1
+    If gCount &gt; 0 Then
+        ReDim Preserve gNames(gCount - 1) : ReDim Preserve gTargets(gCount - 1)
+        ReDim Preserve gSources(gCount - 1) : ReDim Preserve gRanges(gCount - 1)
+    Else
+        ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
+        gCurrentTarget = ""
+    End If
+    Call SaveData()
+    DeletePlaceholder = True
+End Function
+</script:module>

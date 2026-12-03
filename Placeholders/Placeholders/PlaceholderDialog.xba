@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderDialog" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' User interface: main list, grid, edit dialog and event listeners.
+
+Public Sub BuildMainDialog()
+    Dim oModel As Object, oGridModel As Object, oCols As Object, oCol As Object
+    Dim oToolkit As Object, oGrid As Object
+    oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 390 : oModel.Height = 230 : oModel.Title = "Placeholders"
+
+    Call AddControl(oModel, "lblTargets", "com.sun.star.awt.UnoControlFixedTextModel", 6, 5, 112, 12, "Target documents")
+    oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+    oGridModel.Name = "grdTargets"
+    oGridModel.PositionX = 6 : oGridModel.PositionY = 19
+    oGridModel.Width = 112 : oGridModel.Height = 176
+    oGridModel.ShowRowHeader = False
+    oGridModel.SelectionModel = 1
+    oCols = oGridModel.ColumnModel
+    Call AddGridColumn(oCols, "Target Document", 108)
+    oModel.insertByName("grdTargets", oGridModel)
+    Call AddControl(oModel, "lblMappings", "com.sun.star.awt.UnoControlFixedTextModel", 128, 5, 250, 12, "Placeholders")
+    Call AddControl(oModel, "cmdAdd", "com.sun.star.awt.UnoControlButtonModel", 128, 201, 52, 18, "Add")
+    Call AddControl(oModel, "cmdEdit", "com.sun.star.awt.UnoControlButtonModel", 184, 201, 52, 18, "Edit")
+    Call AddControl(oModel, "cmdDelete", "com.sun.star.awt.UnoControlButtonModel", 240, 201, 58, 18, "Delete")
+    Call AddControl(oModel, "cmdClose", "com.sun.star.awt.UnoControlButtonModel", 320, 201, 58, 18, "Close")
+
+    oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+    oGridModel.Name = "grdMappings"
+    oGridModel.PositionX = 128 : oGridModel.PositionY = 19
+    oGridModel.Width = 250 : oGridModel.Height = 176
+    oGridModel.ShowRowHeader = False
+    oGridModel.SelectionModel = 1
+    oCols = oGridModel.ColumnModel
+    Call AddGridColumn(oCols, "Name", 78)
+    Call AddGridColumn(oCols, "Source Document", 100)
+    Call AddGridColumn(oCols, "Source Range", 72)
+    oModel.insertByName("grdMappings", oGridModel)
+
+    gMain = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    gMain.setModel(oModel)
+    oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    gMain.createPeer(oToolkit, Null)
+
+    gMain.getControl("grdTargets").addSelectionListener(CreateUnoListener("PH_", "com.sun.star.awt.grid.XGridSelectionListener"))
+    gMain.getControl("cmdAdd").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gMain.getControl("cmdEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gMain.getControl("cmdDelete").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gMain.getControl("cmdClose").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gCurrentTarget = ""
+    Call RefreshTargetList()
+    Call RefreshGrid()
+End Sub
+
+
+Public Sub AddControl(oDialogModel As Object, sName As String, sService As String, _
+                       nX As Integer, nY As Integer, nW As Integer, nH As Integer, sLabel As String)
+    Dim oModel As Object
+    oModel = oDialogModel.createInstance(sService)
+    oModel.Name = sName : oModel.PositionX = nX : oModel.PositionY = nY
+    oModel.Width = nW : oModel.Height = nH
+    If sService = "com.sun.star.awt.UnoControlFixedTextModel" Or sService = "com.sun.star.awt.UnoControlButtonModel" Then
+        oModel.Label = sLabel
+    ElseIf sService = "com.sun.star.awt.UnoControlListBoxModel" Then
+        oModel.Dropdown = False : oModel.MultiSelection = False
+    ElseIf sService = "com.sun.star.awt.UnoControlEditModel" Then
+        oModel.Text = sLabel
+    End If
+    oDialogModel.insertByName(sName, oModel)
+End Sub
+
+
+Public Sub AddGridColumn(oColumns As Object, sTitle As String, nWidth As Long)
+    Dim oColumn As Object
+    oColumn = oColumns.createColumn()
+    oColumn.Title = sTitle
+    oColumn.ColumnWidth = nWidth
+    oColumn.Resizeable = True
+    oColumns.addColumn(oColumn)
+End Sub
+
+
+Public Sub PH_actionPerformed(oEvent As Object)
+    Select Case oEvent.Source.Model.Name
+        Case "cmdAdd"
+            Call OpenEditDialog(-1)
+        Case "cmdEdit"
+            Call OpenEditDialog(GetSelectedGridRow())
+        Case "cmdDelete"
+            Call DeleteSelected()
+        Case "cmdClose"
+            gMain.endExecute()
+        Case "cmdSaveEdit"
+            Call SaveEditDialog()
+        Case "cmdCancelEdit"
+            gEdit.endExecute()
+        Case "cmdBrowseTarget"
+            Call BrowseDocument("txtTarget")
+        Case "cmdBrowseSource"
+            Call BrowseDocument("txtSource")
+    End Select
+End Sub
+
+
+Public Sub PH_selectionChanged(oEvent As Object)
+    Dim oGrid As Object, aSelected As Variant, nPos As Long
+    If gBusy Then Exit Sub
+    oGrid = gMain.getControl("grdTargets")
+    On Error GoTo NoSelection
+    aSelected = oGrid.getSelectedRows()
+    If IsEmpty(aSelected) Then Exit Sub
+    If UBound(aSelected) &lt; 0 Then Exit Sub
+    nPos = CLng(aSelected(0))
+    If nPos &lt; 0 Or nPos &gt;= gTargetCount Then Exit Sub
+    If gTargetItems(nPos) &lt;&gt; gCurrentTarget Then
+        gCurrentTarget = gTargetItems(nPos)
+        Call RefreshGrid()
+    End If
+NoSelection:
+End Sub
+
+
+Public Sub PH_disposing(oEvent As Object)
+End Sub
+
+
+Public Sub RefreshTargetList()
+    Dim oGrid As Object, oData As Object
+    Dim aTargets() As String
+    Dim i As Long, n As Long, bExists As Boolean
+
+    oGrid = gMain.getControl("grdTargets")
+    gBusy = True
+
+    On Error Resume Next
+    oGrid.deselectAllRows()
+    On Error GoTo 0
+
+    n = 0
+    For i = 0 To gCount - 1
+        bExists = False
+        If n &gt; 0 Then bExists = gPHTargetExists(aTargets, n, gTargets(i))
+        If Not bExists Then
+            If n = 0 Then
+                ReDim aTargets(0)
+            Else
+                ReDim Preserve aTargets(n)
+            End If
+            aTargets(n) = gTargets(i)
+            n = n + 1
+        End If
+    Next i
+
+    gTargetCount = n
+    If n &gt; 0 Then
+        ReDim gTargetItems(n - 1)
+        For i = 0 To n - 1
+            gTargetItems(i) = aTargets(i)
+        Next i
+    Else
+        ReDim gTargetItems(0)
+    End If
+
+    oData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+    For i = 0 To n - 1
+        oData.addRow("", Array(DisplayDocument(aTargets(i))))
+        oData.updateRowToolTip(i, aTargets(i))
+    Next i
+
+    oGrid.Model.GridDataModel = oData
+
+    If n &gt; 0 Then
+        bExists = False
+        For i = 0 To n - 1
+            If aTargets(i) = gCurrentTarget Then bExists = True
+        Next i
+        If Not bExists Then gCurrentTarget = aTargets(0)
+
+        For i = 0 To n - 1
+            If aTargets(i) = gCurrentTarget Then
+                oGrid.selectRow(i)
+                Exit For
+            End If
+        Next i
+    Else
+        gCurrentTarget = ""
+    End If
+
+    gBusy = False
+End Sub
+
+
+Public Function gPHTargetExists(aValues As Variant, nCount As Long, sValue As String) As Boolean
+    Dim k As Long
+    For k = 0 To nCount - 1
+        If aValues(k) = sValue Then gPHTargetExists = True : Exit Function
+    Next k
+    gPHTargetExists = False
+End Function
+
+
+Public Sub RefreshGrid()
+    Dim oGrid As Object, oData As Object, oPeer As Object
+    Dim i As Long, nRow As Long, aRow As Variant
+    oGrid = gMain.getControl("grdMappings")
+
+    ' Clear the old selection before replacing the data model.
+    ' Otherwise the grid can retain a selected row index that no longer exists.
+    On Error Resume Next
+    oGrid.deselectAllRows()
+    On Error GoTo 0
+
+    oData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+    nRow = 0
+    For i = 0 To gCount - 1
+        If gTargets(i) = gCurrentTarget Then
+            aRow = Array(gNames(i), DisplayDocument(gSources(i)), gRanges(i))
+            oData.addRow("", aRow)
+            ' Show the full source path when hovering over the Source Document cell.
+            oData.updateCellToolTip(1, nRow, gSources(i))
+            nRow = nRow + 1
+        End If
+    Next i
+
+    oGrid.Model.GridDataModel = oData
+    oPeer = oGrid.getPeer()
+    If Not IsNull(oPeer) Then oPeer.invalidate(0)
+End Sub
+
+
+Public Function GetSelectedGridRow() As Long
+    Dim oGrid As Object, aSelected As Variant
+    Dim nRow As Long, i As Long, n As Long, nVisibleRows As Long
+
+    GetSelectedGridRow = -1
+    If gCurrentTarget = "" Or gCount &lt;= 0 Then Exit Function
+
+    oGrid = gMain.getControl("grdMappings")
+
+    ' A grid can return an empty sequence or a stale selection.
+    On Error GoTo NoSelection
+    aSelected = oGrid.getSelectedRows()
+    If IsEmpty(aSelected) Then Exit Function
+    If UBound(aSelected) &lt; 0 Then Exit Function
+
+    nRow = CLng(aSelected(0))
+    If nRow &lt; 0 Then Exit Function
+
+    ' Count the rows currently displayed for the selected target.
+    nVisibleRows = 0
+    For i = 0 To gCount - 1
+        If gTargets(i) = gCurrentTarget Then nVisibleRows = nVisibleRows + 1
+    Next i
+    If nRow &gt;= nVisibleRows Then Exit Function
+
+    n = 0
+    For i = 0 To gCount - 1
+        If gTargets(i) = gCurrentTarget Then
+            If n = nRow Then
+                GetSelectedGridRow = i
+                Exit Function
+            End If
+            n = n + 1
+        End If
+    Next i
+
+NoSelection:
+    GetSelectedGridRow = -1
+End Function
+
+
+Public Sub OpenEditDialog(nIndex As Long)
+    gEditingIndex = nIndex
+    Call BuildEditDialog()
+    If nIndex &gt;= 0 And nIndex &lt; gCount Then
+        gEdit.getControl("txtName").Text = gNames(nIndex)
+        gEdit.getControl("txtTarget").Text = gTargets(nIndex)
+        gEdit.getControl("txtSource").Text = gSources(nIndex)
+        gEdit.getControl("txtRange").Text = gRanges(nIndex)
+    Else
+        gEdit.getControl("txtTarget").Text = gCurrentTarget
+    End If
+    gEdit.Execute()
+    gEdit.dispose()
+    gEdit = Nothing
+End Sub
+
+
+Public Sub BuildEditDialog()
+    Dim oModel As Object, oToolkit As Object
+    oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 300 : oModel.Height = 164 : oModel.Title = IIf(gEditingIndex &lt; 0, "Add placeholder", "Edit placeholder")
+    Call AddControl(oModel, "lblName", "com.sun.star.awt.UnoControlFixedTextModel", 8, 7, 90, 12, "Name")
+    Call AddControl(oModel, "txtName", "com.sun.star.awt.UnoControlEditModel", 8, 20, 284, 14, "")
+    Call AddControl(oModel, "lblTarget", "com.sun.star.awt.UnoControlFixedTextModel", 8, 39, 180, 12, "Target document")
+    Call AddControl(oModel, "txtTarget", "com.sun.star.awt.UnoControlEditModel", 8, 52, 240, 14, "")
+    Call AddControl(oModel, "cmdBrowseTarget", "com.sun.star.awt.UnoControlButtonModel", 252, 52, 40, 14, "...")
+    Call AddControl(oModel, "lblSource", "com.sun.star.awt.UnoControlFixedTextModel", 8, 70, 180, 12, "Source document")
+    Call AddControl(oModel, "txtSource", "com.sun.star.awt.UnoControlEditModel", 8, 83, 240, 14, "")
+    Call AddControl(oModel, "cmdBrowseSource", "com.sun.star.awt.UnoControlButtonModel", 252, 83, 40, 14, "...")
+    Call AddControl(oModel, "lblRange", "com.sun.star.awt.UnoControlFixedTextModel", 8, 101, 180, 12, "Source range")
+    Call AddControl(oModel, "txtRange", "com.sun.star.awt.UnoControlEditModel", 8, 114, 284, 14, "")
+    Call AddControl(oModel, "cmdSaveEdit", "com.sun.star.awt.UnoControlButtonModel", 180, 139, 52, 17, "Save")
+    Call AddControl(oModel, "cmdCancelEdit", "com.sun.star.awt.UnoControlButtonModel", 240, 139, 52, 17, "Cancel")
+    gEdit = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    gEdit.setModel(oModel)
+    oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    gEdit.createPeer(oToolkit, Null)
+    gEdit.getControl("cmdBrowseTarget").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdBrowseSource").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdSaveEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdCancelEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+End Sub
+
+
+Public Sub BrowseDocument(sControlName As String)
+    Dim oPicker As Object, aArgs(0) As Variant, nResult As Long, aFiles As Variant, sURL As String
+    oPicker = CreateUnoService("com.sun.star.ui.dialogs.FilePicker")
+    aArgs(0) = com.sun.star.ui.dialogs.TemplateDescription.FILEOPEN_SIMPLE
+    oPicker.initialize(aArgs())
+    oPicker.appendFilter("LibreOffice documents", "*.ods;*.odt;*.ott;*.ots;*.xlsx;*.docx")
+    oPicker.setCurrentFilter("LibreOffice documents")
+    nResult = oPicker.execute()
+    If nResult = 1 Then
+        aFiles = oPicker.getFiles()
+        If UBound(aFiles) &gt;= 0 Then
+            sURL = aFiles(0)
+            gEdit.getControl(sControlName).Text = sURL
+        End If
+    End If
+    oPicker.dispose()
+End Sub
+
+
+Public Sub SaveEditDialog()
+    Dim sName As String, sTarget As String, sSource As String, sRange As String
+    Dim bSaved As Boolean
+    sName = Trim(gEdit.getControl("txtName").Text)
+    sTarget = Trim(gEdit.getControl("txtTarget").Text)
+    sSource = Trim(gEdit.getControl("txtSource").Text)
+    sRange = Trim(gEdit.getControl("txtRange").Text)
+    bSaved = SavePlaceholder(sName, sTarget, sSource, sRange, gEditingIndex)
+    If bSaved Then
+        gEdit.endExecute()
+        Call RefreshTargetList()
+        Call RefreshGrid()
+    End If
+End Sub
+
+Public Sub DeleteSelected()
+    Dim nIndex As Long
+    nIndex = GetSelectedGridRow()
+
+    If nIndex &lt; 0 Or nIndex &gt;= gCount Then
+        MsgBox "Select a valid placeholder row in the table first.", 48, "Placeholders"
+        Exit Sub
+    End If
+
+    If MsgBox("Delete {" &amp; gNames(nIndex) &amp; "}?", 36, "Confirm deletion") &lt;&gt; 6 Then Exit Sub
+
+    ' Deselect before modifying the underlying records and rebuilding the grid.
+    On Error Resume Next
+    gMain.getControl("grdMappings").deselectAllRows()
+    On Error GoTo 0
+
+    If DeletePlaceholder(nIndex) Then
+        Call RefreshTargetList()
+        Call RefreshGrid()
+    End If
+End Sub
+</script:module>

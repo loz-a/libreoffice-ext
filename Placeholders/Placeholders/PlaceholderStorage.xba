@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderStorage" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Persistent storage and path formatting.
+
+Private Function GetConfigURL() As String
+    Dim oSubst As Object
+    oSubst = CreateUnoService("com.sun.star.util.PathSubstitution")
+    GetConfigURL = oSubst.substituteVariables("$(user)", True) &amp; "/placeholders.tsv"
+End Function
+
+
+Private Function EncodeField(s As String) As String
+    s = Replace(s, "%", "%25") : s = Replace(s, Chr(9), "%09")
+    s = Replace(s, Chr(10), "%0A") : s = Replace(s, Chr(13), "%0D")
+    EncodeField = s
+End Function
+
+
+Private Function DecodeField(s As String) As String
+    s = Replace(s, "%0D", Chr(13)) : s = Replace(s, "%0A", Chr(10))
+    s = Replace(s, "%09", Chr(9)) : s = Replace(s, "%25", "%")
+    DecodeField = s
+End Function
+
+
+Public Sub LoadData()
+    Dim oSFA As Object, oIn As Object, sURL As String, sLine As String, a As Variant
+    gCount = 0
+    ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
+    sURL = GetConfigURL() : oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+    If Not oSFA.exists(sURL) Then Exit Sub
+    oIn = CreateUnoService("com.sun.star.io.TextInputStream")
+    oIn.setInputStream(oSFA.openFileRead(sURL)) : oIn.setEncoding("UTF-8")
+    Do While Not oIn.isEOF()
+        sLine = oIn.readLine()
+        If sLine &lt;&gt; "" Then
+            a = Split(sLine, Chr(9))
+            If UBound(a) = 3 Then
+                If gCount &gt; 0 Then
+                    ReDim Preserve gNames(gCount) : ReDim Preserve gTargets(gCount)
+                    ReDim Preserve gSources(gCount) : ReDim Preserve gRanges(gCount)
+                End If
+                gNames(gCount) = DecodeField(a(0)) : gTargets(gCount) = DecodeField(a(1))
+                gSources(gCount) = DecodeField(a(2)) : gRanges(gCount) = DecodeField(a(3))
+                gCount = gCount + 1
+            End If
+        End If
+    Loop
+    oIn.closeInput()
+End Sub
+
+
+Public Sub SaveData()
+    Dim oSFA As Object, oOut As Object, i As Long, sLine As String
+    oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+    oOut = CreateUnoService("com.sun.star.io.TextOutputStream")
+    oOut.setOutputStream(oSFA.openFileWrite(GetConfigURL())) : oOut.setEncoding("UTF-8")
+    For i = 0 To gCount - 1
+        sLine = EncodeField(gNames(i)) &amp; Chr(9) &amp; EncodeField(gTargets(i)) &amp; Chr(9) &amp; EncodeField(gSources(i)) &amp; Chr(9) &amp; EncodeField(gRanges(i))
+        oOut.writeString(sLine &amp; Chr(10))
+    Next i
+    oOut.closeOutput()
+End Sub
+
+
+Public Function DisplayDocument(sURL As String) As String
+    Dim sPath As String, nPos As Long
+    If Left(sURL, 7) = "file://" Then
+        sPath = ConvertFromURL(sURL)
+    Else
+        sPath = sURL
+    End If
+    nPos = LastCharPosition(sPath, "/")
+    If nPos &gt; 0 Then sPath = Mid(sPath, nPos + 1)
+    nPos = LastCharPosition(sPath, Chr(92))
+    If nPos &gt; 0 Then sPath = Mid(sPath, nPos + 1)
+    DisplayDocument = sPath
+End Function
+
+
+Private Function LastCharPosition(sText As String, sChar As String) As Long
+    Dim i As Long
+    LastCharPosition = 0
+    For i = Len(sText) To 1 Step -1
+        If Mid(sText, i, Len(sChar)) = sChar Then
+            LastCharPosition = i
+            Exit Function
+        End If
+    Next i
+End Function
+</script:module>

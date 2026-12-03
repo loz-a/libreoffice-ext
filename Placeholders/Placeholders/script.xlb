@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<library:library xmlns:library="http://openoffice.org/2000/library" library:name="Placeholders" library:readonly="false" library:passwordprotected="false">
+  <library:element library:name="Main"/>
+  <library:element library:name="PlaceholderDialog"/>
+  <library:element library:name="PlaceholderManager"/>
+  <library:element library:name="PlaceholderStorage"/>
+  <library:element library:name="PlaceholderSearch"/>
+</library:library>
