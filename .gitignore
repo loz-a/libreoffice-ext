@@ -1,0 +1,5 @@
+# LibreOffice extension packages
+*.oxt
+
+# VS Code Local History
+.history/
