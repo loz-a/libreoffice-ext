@@ -3,91 +3,251 @@
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderStorage" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
 ' Persistent storage and path formatting.
+' Storage: $(user)/placeholders.tsv (UTF-8, tab-separated, %XX field encoding).
+'
+' Public API:
+'   Type Placeholder (TargetDoc, Name, SourceDoc, SourceRange As String)
+'   GetPlaceholders() As Variant - returns cached Placeholder() array (loads from TSV on first call)
+'   SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolean - atomically writes TSV via .tmp and clears cache
+'   FilterPlaceholders(ByVal sSourceDoc As String) As Variant - returns Placeholder() matching SourceDoc
+'   GetDocumentDisplayName(ByVal sURL As String) As String - converts file:// URL and extracts filename/label
 
-Private Function GetConfigURL() As String
-    Dim oSubst As Object
-    oSubst = CreateUnoService("com.sun.star.util.PathSubstitution")
-    GetConfigURL = oSubst.substituteVariables("$(user)", True) &amp; "/placeholders.tsv"
+
+Public Type Placeholder
+    TargetDoc As String
+    Name As String
+    SourceDoc As String
+    SourceRange As String
+End Type
+
+Dim CachedPlaceholders() as Placeholder
+Dim IsPlaceholdersCached as Boolean : IsPlaceholdersCached = False
+
+
+Public Function GetPlaceholders() as Variant
+    Dim aResult() as Placeholder
+
+    If Not IsPlaceholdersCached Then
+        Call ReadPlaceholdersTSV(aResult)        
+        CachedPlaceholders = aResult
+        IsPlaceholdersCached = True
+    End IF
+
+    GetPlaceholders = CachedPlaceholders
 End Function
 
 
-Private Function EncodeField(s As String) As String
-    s = Replace(s, "%", "%25") : s = Replace(s, Chr(9), "%09")
-    s = Replace(s, Chr(10), "%0A") : s = Replace(s, Chr(13), "%0D")
-    EncodeField = s
-End Function
+Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolean
+    SavePlaceholders = False
 
+    If Not IsArray(aPlaceholders) Then
+        Exit Function
+    End If
 
-Private Function DecodeField(s As String) As String
-    s = Replace(s, "%0D", Chr(13)) : s = Replace(s, "%0A", Chr(10))
-    s = Replace(s, "%09", Chr(9)) : s = Replace(s, "%25", "%")
-    DecodeField = s
-End Function
+    On Error GoTo ErrHandler
+    If UBound(aPlaceholders) < LBound(aPlaceholders) Then
+        ' Порожній валідний масив: записуємо порожній файл
+    End If
 
+    Dim sTargetUrl As String : sTargetUrl = GetConfigURL()
+    Dim sTempUrl As String : sTempUrl = sTargetUrl &amp; ".tmp"
+    Dim oSFA As Object : oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+    Dim oOut As Object : oOut = CreateUnoService("com.sun.star.io.TextOutputStream")
 
-Public Sub LoadData()
-    Dim oSFA As Object, oIn As Object, sURL As String, sLine As String, a As Variant
-    gCount = 0
-    ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
-    sURL = GetConfigURL() : oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
-    If Not oSFA.exists(sURL) Then Exit Sub
-    oIn = CreateUnoService("com.sun.star.io.TextInputStream")
-    oIn.setInputStream(oSFA.openFileRead(sURL)) : oIn.setEncoding("UTF-8")
-    Do While Not oIn.isEOF()
-        sLine = oIn.readLine()
-        If sLine &lt;&gt; "" Then
-            a = Split(sLine, Chr(9))
-            If UBound(a) = 3 Then
-                If gCount &gt; 0 Then
-                    ReDim Preserve gNames(gCount) : ReDim Preserve gTargets(gCount)
-                    ReDim Preserve gSources(gCount) : ReDim Preserve gRanges(gCount)
-                End If
-                gNames(gCount) = DecodeField(a(0)) : gTargets(gCount) = DecodeField(a(1))
-                gSources(gCount) = DecodeField(a(2)) : gRanges(gCount) = DecodeField(a(3))
-                gCount = gCount + 1
-            End If
-        End If
-    Loop
-    oIn.closeInput()
-End Sub
+    If oSFA.exists(sTempUrl) Then
+        oSFA.kill(sTempUrl)
+    End If
 
+    oOut.setOutputStream(oSFA.openFileWrite(sTempUrl))
+    oOut.setEncoding("UTF-8")
 
-Public Sub SaveData()
-    Dim oSFA As Object, oOut As Object, i As Long, sLine As String
-    oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
-    oOut = CreateUnoService("com.sun.star.io.TextOutputStream")
-    oOut.setOutputStream(oSFA.openFileWrite(GetConfigURL())) : oOut.setEncoding("UTF-8")
-    For i = 0 To gCount - 1
-        sLine = EncodeField(gNames(i)) &amp; Chr(9) &amp; EncodeField(gTargets(i)) &amp; Chr(9) &amp; EncodeField(gSources(i)) &amp; Chr(9) &amp; EncodeField(gRanges(i))
-        oOut.writeString(sLine &amp; Chr(10))
-    Next i
+    Dim i As Long
+    Dim sLine As String
+    If UBound(aPlaceholders) >= LBound(aPlaceholders) Then
+        For i = LBound(aPlaceholders) To UBound(aPlaceholders)
+            sLine = EncodeField(aPlaceholders(i).TargetDoc) &amp; Chr(9) &amp; _
+                    EncodeField(aPlaceholders(i).Name) &amp; Chr(9) &amp; _
+                    EncodeField(aPlaceholders(i).SourceDoc) &amp; Chr(9) &amp; _
+                    EncodeField(aPlaceholders(i).SourceRange)
+
+            oOut.writeString(sLine &amp; Chr(10))
+        Next i
+    End If
+
     oOut.closeOutput()
-End Sub
+    Set oOut = Nothing
+
+    If oSFA.exists(sTargetUrl) Then
+        oSFA.kill(sTargetUrl)
+    End If
+
+    oSFA.move(sTempUrl, sTargetUrl)
+
+    ReDim CachedPlaceholders(0 To -1)
+    IsPlaceholdersCached = False
+
+    SavePlaceholders = True
+    Exit Function
+
+ErrHandler:
+    On Error Resume Next
+    If Not IsNull(oOut) Then
+        oOut.closeOutput()
+    End If
+    If Not IsNull(oSFA) And sTempUrl <> "" Then
+        If oSFA.exists(sTempUrl) Then
+            oSFA.kill(sTempUrl)
+        End If
+    End If
+    SavePlaceholders = False
+End Function
 
 
-Public Function DisplayDocument(sURL As String) As String
-    Dim sPath As String, nPos As Long
+Public Function FilterPlaceholders(ByVal sSourceDoc As String) As Variant
+    Dim aResult() As Placeholder
+    Dim i As Long
+    Dim n As Long : n = -1
+
+    ReDim aResult(0 To -1)
+
+    Call GetPlaceholders()
+
+    On Error GoTo ErrHandler
+    If UBound(CachedPlaceholders) < LBound(CachedPlaceholders) Then
+        FilterPlaceholders = aResult
+        Exit Function
+    End If
+
+    For i = LBound(CachedPlaceholders) To UBound(CachedPlaceholders)
+        If CachedPlaceholders(i).SourceDoc = sSourceDoc Then
+            n = n + 1
+            ReDim Preserve aResult(0 To n)
+            aResult(n) = CachedPlaceholders(i)
+        End If
+    Next i
+
+    FilterPlaceholders = aResult
+    Exit Function
+
+ErrHandler:
+    ReDim aResult(0 To -1)
+    FilterPlaceholders = aResult
+End Function
+
+
+Public Function GetDocumentDisplayName(ByVal sURL As String) As String
+    Dim sPath As String
+    Dim nPos As Long
+
+    If sURL = "" Then
+        GetDocumentDisplayName = ""
+        Exit Function
+    End If
+
     If Left(sURL, 7) = "file://" Then
         sPath = ConvertFromURL(sURL)
     Else
         sPath = sURL
     End If
-    nPos = LastCharPosition(sPath, "/")
-    If nPos &gt; 0 Then sPath = Mid(sPath, nPos + 1)
-    nPos = LastCharPosition(sPath, Chr(92))
-    If nPos &gt; 0 Then sPath = Mid(sPath, nPos + 1)
-    DisplayDocument = sPath
+
+    ' Прибираємо завершальні слеші, якщо вони є
+    Do While Len(sPath) > 0 And (Right(sPath, 1) = "/" Or Right(sPath, 1) = Chr(92))
+        sPath = Left(sPath, Len(sPath) - 1)
+    Loop
+
+    nPos = InStrRev(sPath, "/")
+    If nPos > 0 Then sPath = Mid(sPath, nPos + 1)
+
+    nPos = InStrRev(sPath, Chr(92))
+    If nPos > 0 Then sPath = Mid(sPath, nPos + 1)
+
+    GetDocumentDisplayName = sPath
 End Function
 
 
-Private Function LastCharPosition(sText As String, sChar As String) As Long
-    Dim i As Long
-    LastCharPosition = 0
-    For i = Len(sText) To 1 Step -1
-        If Mid(sText, i, Len(sChar)) = sChar Then
-            LastCharPosition = i
-            Exit Function
+Private Function GetConfigURL() As String
+    Dim oSubst As Object : oSubst = CreateUnoService("com.sun.star.util.PathSubstitution")
+    GetConfigURL = oSubst.substituteVariables("$(user)", True) &amp; "/placeholders.tsv"
+End Function
+
+
+Private Function EncodeField(ByVal s As String) As String
+    s = Replace(s, "%", "%25")
+    s = Replace(s, Chr(9), "%09")
+    s = Replace(s, Chr(10), "%0A")
+    s = Replace(s, Chr(13), "%0D")
+    EncodeField = s
+End Function
+
+
+Private Function DecodeField(ByVal s As String) As String
+    s = Replace(s, "%0D", Chr(13))
+    s = Replace(s, "%0A", Chr(10))
+    s = Replace(s, "%09", Chr(9))
+    s = Replace(s, "%25", "%")
+    DecodeField = s
+End Function
+
+
+Private Sub ReadPlaceholdersTSV(ByRef aResult() As Placeholder)
+    ReDim aResult(0 To -1)
+
+    On Error GoTo ErrHandler
+
+    Dim Url As String : Url = GetConfigURL()
+    Dim SFA As Object : SFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+
+    If Not SFA.exists(Url) Then Exit Sub
+
+    Dim InputStream As Object : InputStream = CreateUnoService("com.sun.star.io.TextInputStream")
+    
+    InputStream.setInputStream(SFA.openFileRead(Url))
+    InputStream.setEncoding("UTF-8")
+
+    Dim Line As String
+    Dim LineCollection As New Collection
+
+    Do While Not InputStream.isEOF()
+        Line = InputStream.readLine()
+        
+        If Right(Line, 1) = Chr(13) Then
+            Line = Left(Line, Len(Line) - 1)
         End If
+        
+        If Line <> "" Then
+            Call LineCollection.Add(Line)
+        End If
+    Loop
+
+    InputStream.closeInput()
+
+    If LineCollection.Count = 0 Then Exit Sub
+
+    ReDim aResult(0 To LineCollection.Count - 1)
+
+    Dim i As Long
+    Dim Fields As Variant
+
+    For i = 1 To LineCollection.Count
+        Fields = Split(LineCollection(i), Chr(9))
+
+        With aResult(i - 1)
+            If UBound(Fields) >= 0 Then .Name = DecodeField(CStr(Fields(0)))
+            If UBound(Fields) >= 1 Then .TargetDoc = DecodeField(CStr(Fields(1)))
+            If UBound(Fields) >= 2 Then .SourceDoc = DecodeField(CStr(Fields(2)))
+            If UBound(Fields) >= 3 Then .SourceRange = DecodeField(CStr(Fields(3)))
+        End With
     Next i
-End Function
+    Exit Sub
+
+ErrHandler:
+    On Error Resume Next
+
+    If Not InputStream Is Nothing Then
+        InputStream.closeInput()
+    End If
+    
+    ReDim aResult(0 To -1)
+End Sub
+
 </script:module>

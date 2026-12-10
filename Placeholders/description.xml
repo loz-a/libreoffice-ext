@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <description xmlns="http://openoffice.org/extensions/description/2006" xmlns:xlink="http://www.w3.org/1999/xlink">
   <identifier value="org.example.libreoffice.placeholders.basic"/>
-  <version value="0.2.17"/>
+  <version value="0.2.20"/>
   <display-name><name lang="en">Placeholders</name><name lang="uk">Placeholders</name></display-name>
   <publisher><name>Placeholders Basic Extension</name></publisher>
 </description>

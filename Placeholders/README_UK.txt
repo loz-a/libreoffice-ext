@@ -1,4 +1,4 @@
-# Placeholders 0.2.17 — LibreOffice Basic Extension
+# Placeholders 0.2.20 — LibreOffice Basic Extension
 
 ## Призначення
 

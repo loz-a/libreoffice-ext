@@ -6,8 +6,8 @@
 Global gCount As Long
 Global gNames() As String, gTargets() As String, gSources() As String, gRanges() As String
 Global gMain As Object, gEdit As Object, gEditingIndex As Long
-Global gCurrentTarget As String, gBusy As Boolean
-Global gTargetItems() As String, gTargetCount As Long
+Global gCurrentTarget As String
+Global gTargetItems() As String
 
 ' Entry point exposed by the extension menu.
 Public Sub ShowManager()

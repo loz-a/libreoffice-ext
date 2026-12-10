@@ -2,14 +2,16 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderDialog" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-Private Const LBL_TARGETS_NAME = "lblTargets"
-Private Const CTRL_LEFT_SIDEBAR_GRID_NAME = "grdTargets"
-Private Const LBL_MAPPINGS_NAME = "lblMappings"
-Private Const CTRL_MAPPINGS_GRID_NAME = "grdMappings"
+Private Const LBL_TARGETS_NAME = "labelTargets"
+Private Const CTRL_LEFT_SIDEBAR_GRID_NAME = "gridTargets"
+Private Const LBL_MAPPINGS_NAME = "labelMappings"
+Private Const CTRL_PLACEHOLDERS_GRID_NAME = "grigPlaceholders"
 Private Const CTRL_BTN_MAPPING_ADD = "cmdAdd"
 Private Const CTRL_BTN_MAPPING_EDIT = "cmdEdit"
 Private Const CTRL_BTN_MAPPING_DELETE = "cmdDelete"
 Private Const CTRL_BTN_MAPPING_CLOSE = "cmdClose"
+
+Private IsRefreshing As Boolean
 
 ' User interface: main list, grid, edit dialog and event listeners.
 
@@ -27,7 +29,7 @@ Public Sub BuildMainDialog()
     MainDlgModel.insertByName(CTRL_LEFT_SIDEBAR_GRID_NAME, LeftSideBarGridModel)
     
     Dim MappingsGridModel as Object : MappingsGridModel = CreateMappingsGridModel(MainDlgModel)
-    MainDlgModel.insertByName(CTRL_MAPPINGS_GRID_NAME, MappingsGridModel)
+    MainDlgModel.insertByName(CTRL_PLACEHOLDERS_GRID_NAME, MappingsGridModel)
 
     gMain = CreateUnoService("com.sun.star.awt.UnoControlDialog")
     gMain.setModel(MainDlgModel)
@@ -36,19 +38,19 @@ Public Sub BuildMainDialog()
     gMain.createPeer(Toolkit, Null)
 
     gMain.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME) _
-    	.addSelectionListener(CreateUnoListener("PH_", "com.sun.star.awt.grid.XGridSelectionListener"))
+    	.addSelectionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.grid.XGridSelectionListener"))
     	
     gMain.getControl(CTRL_BTN_MAPPING_ADD) _
-    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	.addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
     	
     gMain.getControl(CTRL_BTN_MAPPING_EDIT) _
-    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	.addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
     	
     gMain.getControl(CTRL_BTN_MAPPING_DELETE) _
-    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	.addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
     	
     gMain.getControl(CTRL_BTN_MAPPING_CLOSE) _
-    	.addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    	.addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
     
     ' gCurrentTarget = ""
     Call RefreshTargetList()
@@ -76,6 +78,7 @@ Private Function CreateLeftSideBarModel(DialogModel as Object) as Object
     	.PositionY = 19
     	.Width = 112
     	.Height = 176
+        .ShowColumnHeader = False
     	.ShowRowHeader = False
     	.SelectionModel = 1
     End With
@@ -90,7 +93,7 @@ Private Function CreateMappingsGridModel(DialogModel as Object) as Object
 	Dim GridModel as Object : GridModel = DialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
 	
 	With GridModel
-    	.Name = CTRL_MAPPINGS_GRID_NAME
+    	.Name = CTRL_PLACEHOLDERS_GRID_NAME
     	.PositionX = 128
     	.PositionY = 19
     	.Width = 250
@@ -106,16 +109,15 @@ Private Function CreateMappingsGridModel(DialogModel as Object) as Object
     CreateMappingsGridModel = GridModel
 End Function
 
-Public Sub AddControl(_
-	DialogModel As Object, _
-	ModelName As String, _
-	Service As String, _
-    PosX As Integer, _
-    PosY As Integer, _
-    Width As Integer, _
-    Height As Integer, _
-    Label As String _
-)
+
+Public Sub AddControl(DialogModel As Object, ModelName As String, Service As String, PosX As Long, _
+    PosY As Long, Width As Long, Height As Long, Label As String)
+    
+    If IsNull(DialogModel) Then
+        MsgBox "DialogModel is not initialized!", 16, "AddControl"
+        Exit Sub
+    End If
+
     Dim Model As Object : Model = DialogModel.createInstance(Service)
     
     With Model
@@ -159,15 +161,15 @@ Public Sub AddGridColumn(GridModel As Object, Title As String, Width As Long)
 End Sub
 
 
-Public Sub PH_actionPerformed(oEvent As Object)
+Public Sub loz_PH_actionPerformed(oEvent As Object)
     Select Case oEvent.Source.Model.Name
-        Case "cmdAdd"
+        Case CTRL_BTN_MAPPING_ADD
             Call OpenEditDialog(-1)
-        Case "cmdEdit"
+        Case CTRL_BTN_MAPPING_EDIT
             Call OpenEditDialog(GetSelectedGridRow())
-        Case "cmdDelete"
+        Case CTRL_BTN_MAPPING_DELETE
             Call DeleteSelected()
-        Case "cmdClose"
+        Case CTRL_BTN_MAPPING_CLOSE
             gMain.endExecute()
         Case "cmdSaveEdit"
             Call SaveEditDialog()
@@ -181,35 +183,44 @@ Public Sub PH_actionPerformed(oEvent As Object)
 End Sub
 
 
-Public Sub PH_selectionChanged(oEvent As Object)
-    Dim oGrid As Object, aSelected As Variant, nPos As Long
-    If gBusy Then Exit Sub
-    oGrid = gMain.getControl("grdTargets")
+Public Sub loz_PH_selectionChanged(oEvent As Object)
+
+    if IsRefreshing Then Exit Sub
+    
+    Dim LeftSidebarGrid As Object : LeftSidebarGrid = gMain.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME)
+    
     On Error GoTo NoSelection
-    aSelected = oGrid.getSelectedRows()
-    If IsEmpty(aSelected) Then Exit Sub
+
+    Dim aSelected As Variant : aSelected = LeftSideBarGrid.getSelectedRows()
     If UBound(aSelected) &lt; 0 Then Exit Sub
-    nPos = CLng(aSelected(0))
-    If nPos &lt; 0 Or nPos &gt;= gTargetCount Then Exit Sub
-    If gTargetItems(nPos) &lt;&gt; gCurrentTarget Then
-        gCurrentTarget = gTargetItems(nPos)
-        Call RefreshGrid()
-    End If
+
+    Dim SelectedItemIdx As Long : SelectedItemIdx = CLng(aSelected(0))
+    If SelectedItemIdx &lt; 0 Then Exit Sub
+    
+    IsRefreshing = True
+
+    Call RefreshGrid()
+
+    IsRefreshing = False
+
 NoSelection:
+    IsRefreshing = False
 End Sub
 
 
-Public Sub PH_disposing(oEvent As Object)
+Public Sub loz_PH_disposing(oEvent As Object)
 End Sub
 
 
 Public Sub RefreshTargetList()
+    ' Dim LeftSideBarGrid As Object : LeftSideBarGrid = gMain.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME)
+    ' LeftSideBarGrid.SelectionModel = 0
+
     Dim oGrid As Object, oData As Object
     Dim aTargets() As String
     Dim i As Long, n As Long, bExists As Boolean
 
     oGrid = gMain.getControl("grdTargets")
-    gBusy = True
 
     On Error Resume Next
     oGrid.deselectAllRows()
@@ -229,8 +240,7 @@ Public Sub RefreshTargetList()
             n = n + 1
         End If
     Next i
-
-    gTargetCount = n
+    
     If n &gt; 0 Then
         ReDim gTargetItems(n - 1)
         For i = 0 To n - 1
@@ -265,7 +275,7 @@ Public Sub RefreshTargetList()
         gCurrentTarget = ""
     End If
 
-    gBusy = False
+    ' LeftSideBarGrid.SelectionModel = 1
 End Sub
 
 
@@ -279,29 +289,32 @@ End Function
 
 
 Public Sub RefreshGrid()
-    Dim oGrid As Object, oData As Object, oPeer As Object
-    Dim i As Long, nRow As Long, aRow As Variant
-    oGrid = gMain.getControl("grdMappings")
+    , , oPeer As Object
+    , , aRow As Variant
+    
+    Dim PlaceholdersGrid As Object : PlaceholderGrid = gMain.getControl(CTRL_PLACEHOLDERS_GRID_NAME)
 
     ' Clear the old selection before replacing the data model.
     ' Otherwise the grid can retain a selected row index that no longer exists.
     On Error Resume Next
-    oGrid.deselectAllRows()
+    PlaceholdersGrid.deselectAllRows()
     On Error GoTo 0
 
-    oData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
-    nRow = 0
+    Dim NewGridModel As Object : NewGridModel = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+    Dim nRow As Long : nRow = 0
+    Dim i As Long
+    
     For i = 0 To gCount - 1
         If gTargets(i) = gCurrentTarget Then
             aRow = Array(gNames(i), DisplayDocument(gSources(i)), gRanges(i))
-            oData.addRow("", aRow)
+            NewGridModel.addRow("", aRow)
             ' Show the full source path when hovering over the Source Document cell.
-            oData.updateCellToolTip(1, nRow, gSources(i))
+            NewGridModel.updateCellToolTip(1, nRow, gSources(i))
             nRow = nRow + 1
         End If
     Next i
 
-    oGrid.Model.GridDataModel = oData
+    oGrid.Model.GridDataModel = NewGridModel
     oPeer = oGrid.getPeer()
     If Not IsNull(oPeer) Then oPeer.invalidate(0)
 End Sub
@@ -319,7 +332,6 @@ Public Function GetSelectedGridRow() As Long
     ' A grid can return an empty sequence or a stale selection.
     On Error GoTo NoSelection
     aSelected = oGrid.getSelectedRows()
-    If IsEmpty(aSelected) Then Exit Function
     If UBound(aSelected) &lt; 0 Then Exit Function
 
     nRow = CLng(aSelected(0))
@@ -385,10 +397,10 @@ Public Sub BuildEditDialog()
     gEdit.setModel(oModel)
     oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
     gEdit.createPeer(oToolkit, Null)
-    gEdit.getControl("cmdBrowseTarget").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gEdit.getControl("cmdBrowseSource").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gEdit.getControl("cmdSaveEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
-    gEdit.getControl("cmdCancelEdit").addActionListener(CreateUnoListener("PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdBrowseTarget").addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdBrowseSource").addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdSaveEdit").addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
+    gEdit.getControl("cmdCancelEdit").addActionListener(CreateUnoListener("loz_PH_", "com.sun.star.awt.XActionListener"))
 End Sub
 
 
