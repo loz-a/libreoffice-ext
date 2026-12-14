@@ -3,65 +3,258 @@
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderManager" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
 ' CRUD operations for placeholder records.
-Public Function SavePlaceholder(sName As String, sTarget As String, sSource As String, sRange As String, nEditingIndex As Long) As Boolean
-    Dim i As Long
-    SavePlaceholder = False
+' Validation: non-empty fields; TargetDoc case-sensitive, Name case-insensitive; Edit updates SourceDoc and SourceRange only.
+'
+' Public API:
+'   FetchPlaceholders(ByRef rResult As Result) - loads placeholders into rResult.Data
+'   AddPlaceholder(ByVal sTargetDoc, ByVal sName, ByVal sSourceDoc, ByVal sSourceRange As String, ByRef rResult As Result) - creates record
+'   EditPlaceholder(ByVal sTargetDoc, ByVal sName, ByVal sSourceDoc, ByVal sSourceRange As String, ByRef rResult As Result) - updates source fields
+'   DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByRef rResult As Result) - removes matching record
+
+
+Public Sub FetchPlaceholders(ByRef rResult As Result)
+    Call LoadPlaceholders(rResult)
+End Sub
+
+
+Public Sub AddPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
+    rResult = CreateResult()
+
+    sTargetDoc = Trim(sTargetDoc)
     sName = Trim(sName)
-    sTarget = Trim(sTarget)
-    sSource = Trim(sSource)
-    sRange = Trim(sRange)
-    If sName = "" Or sTarget = "" Or sSource = "" Or sRange = "" Then
-        MsgBox "Fill in all four fields.", 48, "Placeholders"
+    sSourceDoc = Trim(sSourceDoc)
+    sSourceRange = Trim(sSourceRange)
+
+    Call ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange, rResult)
+
+    Dim aCurrent() As Placeholder
+    If Not TryLoadPlaceholders(aCurrent, rResult) Then Exit Sub
+    If rResult.hasErrors Then Exit Sub
+
+    If FindPlaceholderIndex(aCurrent, sTargetDoc, sName) >= 0 Then
+        Call AddActionError(rResult, "This placeholder already exists for the selected target document.")
+        Exit Sub
+    End If
+
+    Dim oItem As Placeholder : oItem = CreatePlaceholder(sTargetDoc, sName, sSourceDoc, sSourceRange)
+    Dim nCount As Long : nCount = GetArrayLength(aCurrent)
+    Dim aUpdated() As Placeholder
+    ReDim aUpdated(0 To nCount)
+
+    Dim i As Long
+    For i = 0 To nCount - 1
+        aUpdated(i) = aCurrent(i)
+    Next i
+    aUpdated(nCount) = oItem
+
+    Dim oSaveResult As Result
+    Call SavePlaceholders(aUpdated, oSaveResult)
+    If oSaveResult.hasErrors Then
+        Call AppendResultErrors(rResult, oSaveResult.Errors)
+        Exit Sub
+    End If
+
+    rResult = CreateResult(oItem)
+End Sub
+
+
+Public Sub EditPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
+    rResult = CreateResult()
+
+    sTargetDoc = Trim(sTargetDoc)
+    sName = Trim(sName)
+    sSourceDoc = Trim(sSourceDoc)
+    sSourceRange = Trim(sSourceRange)
+
+    Call ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange, rResult)
+
+    Dim aUpdated() As Placeholder
+    If Not TryLoadPlaceholders(aUpdated, rResult) Then Exit Sub
+    If rResult.hasErrors Then Exit Sub
+
+    Dim nIndex As Long : nIndex = FindPlaceholderIndex(aUpdated, sTargetDoc, sName)
+    If nIndex < 0 Then
+        Call AddActionError(rResult, "Placeholder not found.")
+        Exit Sub
+    End If
+
+    aUpdated(nIndex).SourceDoc = sSourceDoc
+    aUpdated(nIndex).SourceRange = sSourceRange
+
+    Dim oSaveResult As Result
+    Call SavePlaceholders(aUpdated, oSaveResult)
+    If oSaveResult.hasErrors Then
+        Call AppendResultErrors(rResult, oSaveResult.Errors)
+        Exit Sub
+    End If
+
+    rResult = CreateResult(aUpdated(nIndex))
+End Sub
+
+
+Public Sub DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByRef rResult As Result)
+    rResult = CreateResult()
+
+    sTargetDoc = Trim(sTargetDoc)
+    sName = Trim(sName)
+
+    If sTargetDoc = "" Then Call AddActionError(rResult, "Target document is required.")
+    If sName = "" Then Call AddActionError(rResult, "Name is required.")
+
+    Dim aCurrent() As Placeholder
+    If Not TryLoadPlaceholders(aCurrent, rResult) Then Exit Sub
+    If rResult.hasErrors Then Exit Sub
+
+    Dim nIndex As Long : nIndex = FindPlaceholderIndex(aCurrent, sTargetDoc, sName)
+    If nIndex < 0 Then
+        Call AddActionError(rResult, "Placeholder not found.")
+        Exit Sub
+    End If
+
+    Dim oDeleted As Placeholder : oDeleted = aCurrent(nIndex)
+    Dim nCount As Long : nCount = GetArrayLength(aCurrent)
+    Dim aUpdated() As Placeholder
+
+    If nCount > 1 Then
+        ReDim aUpdated(0 To nCount - 2)
+        Dim i As Long, nNewIdx As Long : nNewIdx = 0
+        For i = 0 To nCount - 1
+            If i <> nIndex Then
+                aUpdated(nNewIdx) = aCurrent(i)
+                nNewIdx = nNewIdx + 1
+            End If
+        Next i
+    Else
+        ReDim aUpdated(0 To -1)
+    End If
+
+    Dim oSaveResult As Result
+    Call SavePlaceholders(aUpdated, oSaveResult)
+    If oSaveResult.hasErrors Then
+        Call AppendResultErrors(rResult, oSaveResult.Errors)
+        Exit Sub
+    End If
+
+    rResult = CreateResult(oDeleted)
+End Sub
+
+
+Private Function TryLoadPlaceholders(ByRef rItems() As Placeholder, ByRef rResult As Result) As Boolean
+    TryLoadPlaceholders = False
+    ReDim rItems(0 To -1)
+
+    Dim oLoadResult As Result
+    Call LoadPlaceholders(oLoadResult)
+
+    If oLoadResult.hasErrors Then
+        Call AppendResultErrors(rResult, oLoadResult.Errors)
         Exit Function
     End If
-    If InStr(sName, "{") &gt; 0 Or InStr(sName, "}") &gt; 0 Then
-        MsgBox "Enter the name without curly braces.", 48, "Placeholders"
+
+    If Not IsArray(oLoadResult.Data) Then
+        Call AddActionError(rResult, "Invalid placeholders data format.")
         Exit Function
     End If
-    For i = 0 To gCount - 1
-        If i &lt;&gt; nEditingIndex And LCase(gNames(i)) = LCase(sName) And gTargets(i) = sTarget Then
-            MsgBox "This placeholder already exists for the selected target document.", 48, "Placeholders"
+
+    rItems = oLoadResult.Data
+    TryLoadPlaceholders = True
+End Function
+
+
+Private Function GetArrayLength(ByRef aItems() As Placeholder) As Long
+    GetArrayLength = 0
+    If Not IsArray(aItems) Then Exit Function
+    On Error GoTo EmptyArr
+    If UBound(aItems) >= LBound(aItems) Then
+        GetArrayLength = UBound(aItems) - LBound(aItems) + 1
+    End If
+EmptyArr:
+End Function
+
+
+Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sTargetDoc As String, ByVal sName As String) As Long
+    FindPlaceholderIndex = -1
+    If GetArrayLength(aItems) = 0 Then Exit Function
+
+    Dim i As Long
+    Dim sLowerName As String : sLowerName = LCase(sName)
+
+    For i = LBound(aItems) To UBound(aItems)
+        If aItems(i).TargetDoc = sTargetDoc And LCase(aItems(i).Name) = sLowerName Then
+            FindPlaceholderIndex = i
             Exit Function
         End If
     Next i
-    If nEditingIndex &lt; 0 Then
-        If gCount = 0 Then
-            ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
-        Else
-            ReDim Preserve gNames(gCount) : ReDim Preserve gTargets(gCount)
-            ReDim Preserve gSources(gCount) : ReDim Preserve gRanges(gCount)
-        End If
-        nEditingIndex = gCount
-        gCount = gCount + 1
-    End If
-    gNames(nEditingIndex) = sName
-    gTargets(nEditingIndex) = sTarget
-    gSources(nEditingIndex) = sSource
-    gRanges(nEditingIndex) = sRange
-    gCurrentTarget = sTarget
-    Call SaveData()
-    SavePlaceholder = True
 End Function
 
-Public Function DeletePlaceholder(nIndex As Long) As Boolean
-    Dim i As Long
-    DeletePlaceholder = False
-    If nIndex &lt; 0 Or nIndex &gt;= gCount Then Exit Function
-    For i = nIndex To gCount - 2
-        gNames(i) = gNames(i + 1)
-        gTargets(i) = gTargets(i + 1)
-        gSources(i) = gSources(i + 1)
-        gRanges(i) = gRanges(i + 1)
-    Next i
-    gCount = gCount - 1
-    If gCount &gt; 0 Then
-        ReDim Preserve gNames(gCount - 1) : ReDim Preserve gTargets(gCount - 1)
-        ReDim Preserve gSources(gCount - 1) : ReDim Preserve gRanges(gCount - 1)
-    Else
-        ReDim gNames(0) : ReDim gTargets(0) : ReDim gSources(0) : ReDim gRanges(0)
-        gCurrentTarget = ""
+
+Private Sub ValidatePlaceholderFields(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
+    If sTargetDoc = "" Then Call AddActionError(rResult, "Target document is required.")
+    If sName = "" Then Call AddActionError(rResult, "Name is required.")
+    If sSourceDoc = "" Then Call AddActionError(rResult, "Source document is required.")
+    If sSourceRange = "" Then Call AddActionError(rResult, "Source range is required.")
+End Sub
+
+
+Private Sub AddActionError(ByRef rResult As Result, ByVal sMessage As String)
+    If Trim(sMessage) = "" Then Exit Sub
+    Call AppendResultErrors(rResult, Array(sMessage))
+End Sub
+
+
+Private Sub AppendResultErrors(ByRef rResult As Result, ByVal vErrors As Variant)
+    Dim aCombined() As String : ReDim aCombined(0 To -1)
+    Dim i As Long, nIdx As Long
+
+    If IsArray(rResult.Errors) Then
+        On Error GoTo CheckNewErrors
+        If UBound(rResult.Errors) >= LBound(rResult.Errors) Then
+            For i = LBound(rResult.Errors) To UBound(rResult.Errors)
+                If Not IsObject(rResult.Errors(i)) And Not IsNull(rResult.Errors(i)) And Not IsEmpty(rResult.Errors(i)) Then
+                    If CStr(rResult.Errors(i)) <> "" Then
+                        nIdx = GetStringArrayNextIndex(aCombined)
+                        ReDim Preserve aCombined(0 To nIdx)
+                        aCombined(nIdx) = CStr(rResult.Errors(i))
+                    End If
+                End If
+            Next i
+        End If
     End If
-    Call SaveData()
-    DeletePlaceholder = True
+
+CheckNewErrors:
+    On Error GoTo SaveCombined
+    If IsArray(vErrors) Then
+        If UBound(vErrors) >= LBound(vErrors) Then
+            For i = LBound(vErrors) To UBound(vErrors)
+                If Not IsObject(vErrors(i)) And Not IsNull(vErrors(i)) And Not IsEmpty(vErrors(i)) Then
+                    If CStr(vErrors(i)) <> "" Then
+                        nIdx = GetStringArrayNextIndex(aCombined)
+                        ReDim Preserve aCombined(0 To nIdx)
+                        aCombined(nIdx) = CStr(vErrors(i))
+                    End If
+                End If
+            Next i
+        End If
+    ElseIf Not IsObject(vErrors) And Not IsNull(vErrors) And Not IsEmpty(vErrors) Then
+        If CStr(vErrors) <> "" Then
+            nIdx = GetStringArrayNextIndex(aCombined)
+            ReDim Preserve aCombined(0 To nIdx)
+            aCombined(nIdx) = CStr(vErrors)
+        End If
+    End If
+
+SaveCombined:
+    rResult = CreateResult(rResult.Data, aCombined)
+End Sub
+
+
+Private Function GetStringArrayNextIndex(ByRef aItems() As String) As Long
+    GetStringArrayNextIndex = 0
+    If Not IsArray(aItems) Then Exit Function
+    On Error GoTo EmptyArr
+    If UBound(aItems) >= LBound(aItems) Then
+        GetStringArrayNextIndex = UBound(aItems) + 1
+    End If
+EmptyArr:
 End Function
 </script:module>

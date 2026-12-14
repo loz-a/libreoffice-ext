@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Types" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Shared data types and factory functions.
+' Note: StarBasic Type fields cannot be enforced as read-only after creation.
+'
+' Public API:
+'   Type Placeholder (TargetDoc, Name, SourceDoc, SourceRange As String)
+'   CreatePlaceholder(ByVal sTargetDoc, ByVal sName, ByVal sSourceDoc, ByVal sSourceRange As String) As Placeholder
+'   Type Result (Ok As Boolean, Data As Variant, hasErrors As Boolean, Errors() As String)
+'   CreateResult(Optional vData As Variant, Optional vErrors As Variant) As Result
+
+
+Public Type Placeholder
+    TargetDoc As String
+    Name As String
+    SourceDoc As String
+    SourceRange As String
+End Type
+
+
+Public Function CreatePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String) As Placeholder
+    Dim oItem As Placeholder
+    oItem.TargetDoc = sTargetDoc
+    oItem.Name = sName
+    oItem.SourceDoc = sSourceDoc
+    oItem.SourceRange = sSourceRange
+    CreatePlaceholder = oItem
+End Function
+
+
+Public Type Result
+    Ok As Boolean
+    Data As Variant
+    hasErrors As Boolean
+    Errors() As String
+End Type
+
+
+Public Function CreateResult(Optional vData As Variant, Optional vErrors As Variant) As Result
+    Dim oResult As Result
+    Dim aErrors() As String : ReDim aErrors(0 To -1)
+    Dim bHasErrors As Boolean : bHasErrors = False
+
+    If Not IsMissing(vErrors) Then
+        Call AppendErrors(aErrors, vErrors)
+        If HasArrayItems(aErrors) Then bHasErrors = True
+    End If
+
+    If IsMissing(vData) Then
+        oResult.Data = Empty
+    Else
+        oResult.Data = vData
+    End If
+
+    oResult.Errors = aErrors
+    oResult.hasErrors = bHasErrors
+    oResult.Ok = Not bHasErrors
+    CreateResult = oResult
+End Function
+
+
+Private Function HasArrayItems(ByVal vArr As Variant) As Boolean
+    HasArrayItems = False
+    If Not IsArray(vArr) Then Exit Function
+    On Error GoTo EmptyArr
+    If UBound(vArr) >= LBound(vArr) Then HasArrayItems = True
+EmptyArr:
+End Function
+
+
+Private Sub AppendErrors(ByRef aErrors() As String, ByVal vErrors As Variant)
+    Dim i As Long, nIdx As Long
+    Dim sMsg As String
+
+    If IsArray(vErrors) Then
+        On Error GoTo Done
+        If UBound(vErrors) >= LBound(vErrors) Then
+            For i = LBound(vErrors) To UBound(vErrors)
+                If Not IsObject(vErrors(i)) And Not IsNull(vErrors(i)) And Not IsEmpty(vErrors(i)) Then
+                    sMsg = CStr(vErrors(i))
+                    If sMsg <> "" Then
+                        nIdx = GetNextErrorIndex(aErrors)
+                        ReDim Preserve aErrors(0 To nIdx)
+                        aErrors(nIdx) = sMsg
+                    End If
+                End If
+            Next i
+        End If
+    ElseIf Not IsObject(vErrors) And Not IsNull(vErrors) And Not IsEmpty(vErrors) Then
+        sMsg = CStr(vErrors)
+        If sMsg <> "" Then
+            nIdx = GetNextErrorIndex(aErrors)
+            ReDim Preserve aErrors(0 To nIdx)
+            aErrors(nIdx) = sMsg
+        End If
+    End If
+
+Done:
+End Sub
+
+
+Private Function GetNextErrorIndex(ByRef aErrors() As String) As Long
+    GetNextErrorIndex = 0
+    If Not HasArrayItems(aErrors) Then Exit Function
+    GetNextErrorIndex = UBound(aErrors) + 1
+End Function
+</script:module>

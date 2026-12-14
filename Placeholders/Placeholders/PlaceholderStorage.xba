@@ -6,51 +6,48 @@
 ' Storage: $(user)/placeholders.tsv (UTF-8, tab-separated, %XX field encoding).
 '
 ' Public API:
-'   Type Placeholder (TargetDoc, Name, SourceDoc, SourceRange As String)
-'   GetPlaceholders() As Variant - returns cached Placeholder() array (loads from TSV on first call)
-'   SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolean - atomically writes TSV via .tmp and clears cache
-'   FilterPlaceholders(ByVal sSourceDoc As String) As Variant - returns Placeholder() matching SourceDoc
+'   LoadPlaceholders(ByRef rResult As Result) - populates rResult.Data with cached Placeholder() or reads TSV into rResult
+'   SavePlaceholders(ByRef aPlaceholders() As Placeholder, ByRef rResult As Result) - atomically writes TSV via .tmp into rResult
+'   FilterPlaceholders(ByVal sSourceDoc As String, ByRef rResult As Result) - populates rResult.Data with Placeholder() matching SourceDoc
 '   GetDocumentDisplayName(ByVal sURL As String) As String - converts file:// URL and extracts filename/label
 
 
-Public Type Placeholder
-    TargetDoc As String
-    Name As String
-    SourceDoc As String
-    SourceRange As String
-End Type
-
-Dim CachedPlaceholders() as Placeholder
-Dim IsPlaceholdersCached as Boolean : IsPlaceholdersCached = False
+Dim CachedPlaceholders() As Placeholder
+Dim IsPlaceholdersCached As Boolean : IsPlaceholdersCached = False
 
 
-Public Function GetPlaceholders() as Variant
-    Dim aResult() as Placeholder
+Public Sub LoadPlaceholders(ByRef rResult As Result)
+    rResult = CreateResult()
 
     If Not IsPlaceholdersCached Then
-        Call ReadPlaceholdersTSV(aResult)        
-        CachedPlaceholders = aResult
-        IsPlaceholdersCached = True
-    End IF
+        Call ReadPlaceholdersTSV(rResult)
+        If rResult.hasErrors Then Exit Sub
 
-    GetPlaceholders = CachedPlaceholders
-End Function
-
-
-Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolean
-    SavePlaceholders = False
-
-    If Not IsArray(aPlaceholders) Then
-        Exit Function
+        If IsArray(rResult.Data) Then
+            CachedPlaceholders = rResult.Data
+            IsPlaceholdersCached = True
+        Else
+            ReDim CachedPlaceholders(0 To -1)
+            IsPlaceholdersCached = False
+        End If
     End If
 
+    rResult = CreateResult(CachedPlaceholders)
+End Sub
+
+
+Public Sub SavePlaceholders(ByRef aPlaceholders() As Placeholder, ByRef rResult As Result)
+    rResult = CreateResult()
+
     On Error GoTo ErrHandler
-    If UBound(aPlaceholders) < LBound(aPlaceholders) Then
-        ' Порожній валідний масив: записуємо порожній файл
+
+    If Not IsArray(aPlaceholders) Then
+        rResult = CreateResult(, Array("Invalid placeholders array."))
+        Exit Sub
     End If
 
     Dim sTargetUrl As String : sTargetUrl = GetConfigURL()
-    Dim sTempUrl As String : sTempUrl = sTargetUrl &amp; ".tmp"
+    Dim sTempUrl As String : sTempUrl = sTargetUrl & ".tmp"
     Dim oSFA As Object : oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
     Dim oOut As Object : oOut = CreateUnoService("com.sun.star.io.TextOutputStream")
 
@@ -65,12 +62,12 @@ Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolea
     Dim sLine As String
     If UBound(aPlaceholders) >= LBound(aPlaceholders) Then
         For i = LBound(aPlaceholders) To UBound(aPlaceholders)
-            sLine = EncodeField(aPlaceholders(i).TargetDoc) &amp; Chr(9) &amp; _
-                    EncodeField(aPlaceholders(i).Name) &amp; Chr(9) &amp; _
-                    EncodeField(aPlaceholders(i).SourceDoc) &amp; Chr(9) &amp; _
+            sLine = EncodeField(aPlaceholders(i).TargetDoc) & Chr(9) & _
+                    EncodeField(aPlaceholders(i).Name) & Chr(9) & _
+                    EncodeField(aPlaceholders(i).SourceDoc) & Chr(9) & _
                     EncodeField(aPlaceholders(i).SourceRange)
 
-            oOut.writeString(sLine &amp; Chr(10))
+            oOut.writeString(sLine & Chr(10))
         Next i
     End If
 
@@ -86,53 +83,76 @@ Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Boolea
     ReDim CachedPlaceholders(0 To -1)
     IsPlaceholdersCached = False
 
-    SavePlaceholders = True
-    Exit Function
+    rResult = CreateResult(True)
+    Exit Sub
 
 ErrHandler:
+    Dim sErrMsg As String
+    sErrMsg = "Failed to save placeholders TSV."
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
+    End If
+
     On Error Resume Next
     If Not IsNull(oOut) Then
         oOut.closeOutput()
+        Set oOut = Nothing
     End If
     If Not IsNull(oSFA) And sTempUrl <> "" Then
         If oSFA.exists(sTempUrl) Then
             oSFA.kill(sTempUrl)
         End If
     End If
-    SavePlaceholders = False
-End Function
+    rResult = CreateResult(, Array(sErrMsg))
+End Sub
 
 
-Public Function FilterPlaceholders(ByVal sSourceDoc As String) As Variant
-    Dim aResult() As Placeholder
+Public Sub FilterPlaceholders(ByVal sSourceDoc As String, ByRef rResult As Result)
+    Dim aFiltered() As Placeholder
+    ReDim aFiltered(0 To -1)
+
+    rResult = CreateResult(aFiltered)
+
+    On Error GoTo ErrHandler
+
+    Dim oLoadResult As Result
+    Call LoadPlaceholders(oLoadResult)
+    If oLoadResult.hasErrors Then
+        rResult = CreateResult(aFiltered, oLoadResult.Errors)
+        Exit Sub
+    End If
+
+    If Not IsArray(oLoadResult.Data) Then Exit Sub
+
+    Dim aItems() As Placeholder : aItems = oLoadResult.Data
+    If UBound(aItems) < LBound(aItems) Then
+        rResult = CreateResult(aFiltered)
+        Exit Sub
+    End If
+
     Dim i As Long
     Dim n As Long : n = -1
 
-    ReDim aResult(0 To -1)
-
-    Call GetPlaceholders()
-
-    On Error GoTo ErrHandler
-    If UBound(CachedPlaceholders) < LBound(CachedPlaceholders) Then
-        FilterPlaceholders = aResult
-        Exit Function
-    End If
-
-    For i = LBound(CachedPlaceholders) To UBound(CachedPlaceholders)
-        If CachedPlaceholders(i).SourceDoc = sSourceDoc Then
+    For i = LBound(aItems) To UBound(aItems)
+        If aItems(i).SourceDoc = sSourceDoc Then
             n = n + 1
-            ReDim Preserve aResult(0 To n)
-            aResult(n) = CachedPlaceholders(i)
+            ReDim Preserve aFiltered(0 To n)
+            aFiltered(n) = aItems(i)
         End If
     Next i
 
-    FilterPlaceholders = aResult
-    Exit Function
+    rResult = CreateResult(aFiltered)
+    Exit Sub
 
 ErrHandler:
-    ReDim aResult(0 To -1)
-    FilterPlaceholders = aResult
-End Function
+    Dim sErrMsg As String
+    sErrMsg = "Failed to filter placeholders."
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
+    End If
+    ReDim aFiltered(0 To -1)
+    rResult = CreateResult(aFiltered, Array(sErrMsg))
+End Sub
 
 
 Public Function GetDocumentDisplayName(ByVal sURL As String) As String
@@ -189,18 +209,23 @@ Private Function DecodeField(ByVal s As String) As String
 End Function
 
 
-Private Sub ReadPlaceholdersTSV(ByRef aResult() As Placeholder)
+Private Sub ReadPlaceholdersTSV(ByRef rResult As Result)
+    Dim aResult() As Placeholder
     ReDim aResult(0 To -1)
+
+    Dim InputStream As Object
 
     On Error GoTo ErrHandler
 
     Dim Url As String : Url = GetConfigURL()
     Dim SFA As Object : SFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
 
-    If Not SFA.exists(Url) Then Exit Sub
+    If Not SFA.exists(Url) Then
+        rResult = CreateResult(aResult)
+        Exit Sub
+    End If
 
-    Dim InputStream As Object : InputStream = CreateUnoService("com.sun.star.io.TextInputStream")
-    
+    InputStream = CreateUnoService("com.sun.star.io.TextInputStream")
     InputStream.setInputStream(SFA.openFileRead(Url))
     InputStream.setEncoding("UTF-8")
 
@@ -209,19 +234,23 @@ Private Sub ReadPlaceholdersTSV(ByRef aResult() As Placeholder)
 
     Do While Not InputStream.isEOF()
         Line = InputStream.readLine()
-        
+
         If Right(Line, 1) = Chr(13) Then
             Line = Left(Line, Len(Line) - 1)
         End If
-        
+
         If Line <> "" Then
             Call LineCollection.Add(Line)
         End If
     Loop
 
     InputStream.closeInput()
+    Set InputStream = Nothing
 
-    If LineCollection.Count = 0 Then Exit Sub
+    If LineCollection.Count = 0 Then
+        rResult = CreateResult(aResult)
+        Exit Sub
+    End If
 
     ReDim aResult(0 To LineCollection.Count - 1)
 
@@ -238,16 +267,23 @@ Private Sub ReadPlaceholdersTSV(ByRef aResult() As Placeholder)
             If UBound(Fields) >= 3 Then .SourceRange = DecodeField(CStr(Fields(3)))
         End With
     Next i
+
+    rResult = CreateResult(aResult)
     Exit Sub
 
 ErrHandler:
-    On Error Resume Next
+    Dim sErrMsg As String
+    sErrMsg = "Failed to read placeholders TSV."
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
+    End If
 
-    If Not InputStream Is Nothing Then
+    On Error Resume Next
+    If Not IsNull(InputStream) Then
         InputStream.closeInput()
     End If
-    
     ReDim aResult(0 To -1)
+    rResult = CreateResult(aResult, Array(sErrMsg))
 End Sub
 
 </script:module>
