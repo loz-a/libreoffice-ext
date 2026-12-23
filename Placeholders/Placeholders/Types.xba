@@ -2,34 +2,65 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="Types" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-' Shared data types and factory functions.
-' Note: StarBasic Type fields cannot be enforced as read-only after creation.
-'
-' Public API:
-'   Type Placeholder (TargetDoc, Name, SourceDoc, SourceRange As String)
-'   CreatePlaceholder(ByVal sTargetDoc, ByVal sName, ByVal sSourceDoc, ByVal sSourceRange As String) As Placeholder
-'   Type Result (Ok As Boolean, Data As Variant, hasErrors As Boolean, Errors() As String)
-'   CreateResult(Optional vData As Variant, Optional vErrors As Variant) As Result
+' Shared domain data types and their factory functions.
+' Keep all cross-module data structures in this module.
+' Factory functions initialize every field and do not perform business validation.
 
 
+' A Placeholder describes one logical entity and how its lookup value is obtained.
+' Name is the entity name; ValueColumn is the lookup-key column in the active Calc
+' document; SrcPath identifies the Calc data source; SrcRange identifies its lookup column.
 Public Type Placeholder
-    TargetDoc As String
     Name As String
-    SourceDoc As String
-    SourceRange As String
+    ValueColumn As String
+    SrcPath As String
+    SrcRange As String
 End Type
 
 
-Public Function CreatePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String) As Placeholder
+' Creates a Placeholder by assigning the four required configuration values.
+' The caller is responsible for validating business rules and file availability.
+Public Function CreatePlaceholder(ByVal sName As String, ByVal sValueColumn As String, ByVal sSrcPath As String, ByVal sSrcRange As String) As Placeholder
     Dim oItem As Placeholder
-    oItem.TargetDoc = sTargetDoc
+
     oItem.Name = sName
-    oItem.SourceDoc = sSourceDoc
-    oItem.SourceRange = sSourceRange
+    oItem.ValueColumn = sValueColumn
+    oItem.SrcPath = sSrcPath
+    oItem.SrcRange = sSrcRange
+
     CreatePlaceholder = oItem
 End Function
 
 
+' TemplateConfig stores output settings and all placeholder entities for one template.
+' Placeholders() contains the entities associated with this template.
+Public Type TemplateConfig
+    Template As String
+    OutputDirectory As String
+    OutputFilenamePattern As String
+    DisplayName As String
+    Placeholders() As Placeholder
+End Type
+
+
+' Creates a TemplateConfig and copies the supplied placeholder array into it.
+' This factory initializes the data model only; configuration validation is external.
+Public Function CreateTemplateConfig(ByVal sTemplate As String, ByVal sOutputDirectory As String, ByVal sOutputFilenamePattern As String, ByVal sDisplayName As String, ByRef aPlaceholders() As Placeholder) As TemplateConfig
+    Dim oConfig As TemplateConfig
+
+    oConfig.Template = sTemplate
+    oConfig.OutputDirectory = sOutputDirectory
+    oConfig.OutputFilenamePattern = sOutputFilenamePattern
+    oConfig.DisplayName = sDisplayName
+    oConfig.Placeholders = aPlaceholders
+
+    CreateTemplateConfig = oConfig
+End Function
+
+
+' Result is the common return structure for operations and error reporting.
+' A non-empty Errors() array requires HasErrors=True and Ok=False.
+' Data contains the operation result; Errors() contains textual diagnostics.
 Public Type Result
     Ok As Boolean
     Data As Variant
@@ -38,63 +69,66 @@ Public Type Result
 End Type
 
 
-Public Function CreateResult(Optional vData As Variant, Optional vErrors As Variant) As Result
+' Creates a successful Result by default, optionally carrying data and errors.
+' vErrors accepts one non-empty String or an array of Strings; blank messages are ignored.
+' Unsupported vErrors types are reported as an error instead of producing false success.
+Public Function CreateResult(Optional ByVal vData As Variant, Optional ByVal vErrors As Variant) As Result
     Dim oResult As Result
+    Dim i As Long
+    Dim bInvalidErrors As Boolean
 
     oResult.Data = Empty
-    oResult.Errors = Empty
+    If Not IsMissing(vData) Then oResult.Data = vData
+
     oResult.Ok = True
     oResult.HasErrors = False
-    
-    Dim aErrors() As String : ReDim aErrors(0 To -1)
-    Dim bHasErrors As Boolean : bHasErrors = False
 
     If Not IsMissing(vErrors) Then
-        If IsNonEmptyString(vErrors) Then
-
-        ElseIf HasArrayItems(vErrors) Then
-
+        If IsString(vErrors) Then
+            If IsNonEmptyString(vErrors) Then
+                Call AddErrorToResult(oResult, CStr(vErrors))
+            End If
+        ElseIf IsArray(vErrors) Then
+            If HasArrayItems(vErrors) Then
+                For i = LBound(vErrors) To UBound(vErrors)
+                    If IsString(vErrors(i)) Then
+                        If IsNonEmptyString(vErrors(i)) Then
+                            Call AddErrorToResult(oResult, CStr(vErrors(i)))
+                        End If
+                    Else
+                        bInvalidErrors = True
+                    End If
+                Next i
+            End If
+        Else
+            bInvalidErrors = True
         End If
     End If
 
-    If IsMissing(vData) Then
-        oResult.Data = Empty
-    Else 
-        oResult.Data = vData
+    If bInvalidErrors Then
+        Call AddErrorToResult(oResult, "CreateResult: vErrors must be a String or an array of Strings.")
     End If
 
-    oResult.Errors = aErrors
-    oResult.hasErrors = bHasErrors
-    oResult.Ok = Not bHasErrors
     CreateResult = oResult
 End Function
 
 
+' Appends one non-blank error message without discarding existing messages.
+' The result flags are updated so that an errored Result can never report success.
+' Blank or whitespace-only messages are ignored.
 Public Sub AddErrorToResult(ByRef rResult As Result, ByVal sMessage As String)
-    Dim nLower As Long
-    Dim nUpper As Long
-    Dim nNewIndex As Long
+    If Not IsNonEmptyString(sMessage) Then Exit Sub
 
-    ' Визначаємо індекс для нового елемента
-    If Not IsArray(rResult.Errors) Then
-        nNewIndex = 0
-    ElseIf HasArrayItems(rResult.Errors) Then
-        nNewIndex = UBound(rResult.Errors) + 1
+    If HasArrayItems(rResult.Errors) Then
+        ReDim Preserve rResult.Errors(LBound(rResult.Errors) To UBound(rResult.Errors) + 1)
+        rResult.Errors(UBound(rResult.Errors)) = sMessage
     Else
-        nNewIndex = LBound(rResult.Errors)
+        ReDim rResult.Errors(0 To 0)
+        rResult.Errors(0) = sMessage
     End If
 
-    ' Збільшуємо масив зі збереженням попередніх помилок
-    If nNewIndex = 0 Then
-        ReDim Preserve rResult.Errors(0)
-    Else
-        nLower = LBound(rResult.Errors)
-        nUpper = UBound(rResult.Errors)
-        ReDim Preserve rResult.Errors(nLower To nNewIndex)
-    End If
-
-    rResult.Errors(nNewIndex) = sMessage
-    rResult.hasErrors = True
+    rResult.HasErrors = True
+    rResult.Ok = False
 End Sub
 
 </script:module>
