@@ -9,16 +9,11 @@
 ' Returns True when vArr is an initialized array containing at least one element.
 ' Non-arrays, uninitialized arrays, and arrays whose bounds cannot be read return False.
 Public Function HasArrayItems(ByVal vArr As Variant) As Boolean
-    Dim nLower As Long
-    Dim nUpper As Long
-
     HasArrayItems = False
     If Not IsArray(vArr) Then Exit Function
 
     On Error GoTo NoItems
-    nLower = LBound(vArr)
-    nUpper = UBound(vArr)
-    HasArrayItems = (nUpper >= nLower)
+    HasArrayItems = (UBound(vArr) >= LBound(vArr))
     Exit Function
 
 NoItems:
@@ -68,10 +63,7 @@ End Function
 ' Checks whether vVal is a String containing at least one character.
 ' When bIgnoreSpaces is True, leading and trailing whitespace is ignored for this check.
 ' The original value is not modified.
-Public Function IsNonEmptyString( _
-    ByVal vVal As Variant, _
-    Optional ByVal bIgnoreSpaces As Boolean = True _
-) As Boolean
+Public Function IsNonEmptyString(ByVal vVal As Variant, Optional ByVal bIgnoreSpaces As Boolean = True) As Boolean
     Dim sText As String
 
     IsNonEmptyString = False
@@ -88,10 +80,7 @@ End Function
 ' Existing elements and their lower bound are preserved; an uninitialized destination
 ' is initialized on the first appended value. Non-String inputs and array elements
 ' are skipped; no implicit CStr conversion is performed.
-Public Sub ArrayPushString( _
-    ByRef aStrings() As String, _
-    ByVal vStringValues As Variant _
-)
+Public Sub ArrayPushString(ByRef aStrings() As String, ByVal vStringValues As Variant)
     Dim i As Long
 
     If IsString(vStringValues) Then
@@ -110,18 +99,10 @@ End Sub
 
 ' Appends one already-validated String to a dynamic String array.
 ' This private routine centralizes safe initialization and Preserve-based growth.
-Private Sub AppendStringValue( _
-    ByRef aStrings() As String, _
-    ByVal sValue As String _
-)
-    Dim nLower As Long
-    Dim nUpper As Long
-
+Private Sub AppendStringValue(ByRef aStrings() As String, ByVal sValue As String)
     If HasArrayItems(aStrings) Then
-        nLower = LBound(aStrings)
-        nUpper = UBound(aStrings)
-        ReDim Preserve aStrings(nLower To nUpper + 1)
-        aStrings(nUpper + 1) = sValue
+        ReDim Preserve aStrings(LBound(aStrings) To UBound(aStrings) + 1)
+        aStrings(UBound(aStrings)) = sValue
     Else
         ReDim aStrings(0 To 0)
         aStrings(0) = sValue
