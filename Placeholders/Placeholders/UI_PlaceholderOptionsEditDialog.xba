@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_PlaceholderOptionsEditDialog" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+Private mEditDlg As Object
+Private mEditingRecord As Placeholder
+Private mIsEditing As Boolean
+Private mDefaultTarget As String
+
+
+Public Sub OpenPlaceholderEditDialog(ByVal bIsEditing As Boolean, ByVal oItem As Placeholder, Optional ByVal sDefaultTarget As String)
+    mIsEditing = bIsEditing
+    mEditingRecord = oItem
+
+    If IsMissing(sDefaultTarget) Then
+        mDefaultTarget = ""
+    Else
+        mDefaultTarget = CStr(sDefaultTarget)
+    End If
+
+    Call BuildEditDialog()
+
+    If bIsEditing Then
+        mEditDlg.getControl("txtName").Text = oItem.Name
+        mEditDlg.getControl("txtTarget").Text = oItem.TargetDoc
+        mEditDlg.getControl("txtSource").Text = oItem.SourceDoc
+        mEditDlg.getControl("txtRange").Text = oItem.SourceRange
+        mEditDlg.getControl("txtName").Model.Enabled = False
+        mEditDlg.getControl("txtTarget").Model.Enabled = False
+        mEditDlg.getControl("cmdBrowseTarget").Model.Enabled = False
+    Else
+        If Trim(oItem.TargetDoc) <> "" Then
+            mEditDlg.getControl("txtTarget").Text = oItem.TargetDoc
+        Else
+            mEditDlg.getControl("txtTarget").Text = mDefaultTarget
+        End If
+    End If
+
+    mEditDlg.Execute()
+    mEditDlg.dispose()
+    Set mEditDlg = Nothing
+End Sub
+
+
+Private Sub BuildEditDialog()
+    Dim oModel As Object, oToolkit As Object
+    oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 300 : oModel.Height = 164 : oModel.Title = IIf(Not mIsEditing, "Add placeholder", "Edit placeholder")
+
+    Call AddControl(oModel, "lblName", "com.sun.star.awt.UnoControlFixedTextModel", 8, 7, 90, 12, "Name")
+    Call AddControl(oModel, "txtName", "com.sun.star.awt.UnoControlEditModel", 8, 20, 284, 14, "")
+    Call AddControl(oModel, "lblTarget", "com.sun.star.awt.UnoControlFixedTextModel", 8, 39, 180, 12, "Target document")
+    Call AddControl(oModel, "txtTarget", "com.sun.star.awt.UnoControlEditModel", 8, 52, 240, 14, "")
+    Call AddControl(oModel, "cmdBrowseTarget", "com.sun.star.awt.UnoControlButtonModel", 252, 52, 40, 14, "...")
+    Call AddControl(oModel, "lblSource", "com.sun.star.awt.UnoControlFixedTextModel", 8, 70, 180, 12, "Source document")
+    Call AddControl(oModel, "txtSource", "com.sun.star.awt.UnoControlEditModel", 8, 83, 240, 14, "")
+    Call AddControl(oModel, "cmdBrowseSource", "com.sun.star.awt.UnoControlButtonModel", 252, 83, 40, 14, "...")
+    Call AddControl(oModel, "lblRange", "com.sun.star.awt.UnoControlFixedTextModel", 8, 101, 180, 12, "Source range")
+    Call AddControl(oModel, "txtRange", "com.sun.star.awt.UnoControlEditModel", 8, 114, 284, 14, "")
+    Call AddControl(oModel, "cmdSaveEdit", "com.sun.star.awt.UnoControlButtonModel", 180, 139, 52, 17, "Save")
+    Call AddControl(oModel, "cmdCancelEdit", "com.sun.star.awt.UnoControlButtonModel", 240, 139, 52, 17, "Cancel")
+
+    mEditDlg = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    mEditDlg.setModel(oModel)
+    oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    mEditDlg.createPeer(oToolkit, Null)
+
+    mEditDlg.getControl("cmdBrowseTarget").addActionListener(CreateUnoListener("loz_PH_Edit_", "com.sun.star.awt.XActionListener"))
+    mEditDlg.getControl("cmdBrowseSource").addActionListener(CreateUnoListener("loz_PH_Edit_", "com.sun.star.awt.XActionListener"))
+    mEditDlg.getControl("cmdSaveEdit").addActionListener(CreateUnoListener("loz_PH_Edit_", "com.sun.star.awt.XActionListener"))
+    mEditDlg.getControl("cmdCancelEdit").addActionListener(CreateUnoListener("loz_PH_Edit_", "com.sun.star.awt.XActionListener"))
+End Sub
+
+
+Public Sub loz_PH_Edit_actionPerformed(oEvent As Object)
+    Select Case oEvent.Source.Model.Name
+        Case "cmdSaveEdit"
+            Call SaveEditDialog()
+        Case "cmdCancelEdit"
+            If Not IsNull(mEditDlg) Then mEditDlg.endExecute()
+        Case "cmdBrowseTarget"
+            Call BrowseDocument("txtTarget")
+        Case "cmdBrowseSource"
+            Call BrowseDocument("txtSource")
+    End Select
+End Sub
+
+
+Public Sub loz_PH_Edit_disposing(oEvent As Object)
+End Sub
+
+
+Private Sub BrowseDocument(ByVal sControlName As String)
+    Dim oPicker As Object, aArgs(0) As Variant, nResult As Long, aFiles As Variant, sURL As String
+    oPicker = CreateUnoService("com.sun.star.ui.dialogs.FilePicker")
+    aArgs(0) = com.sun.star.ui.dialogs.TemplateDescription.FILEOPEN_SIMPLE
+    oPicker.initialize(aArgs())
+    oPicker.appendFilter("LibreOffice documents", "*.ods;*.odt;*.ott;*.ots;*.xlsx;*.docx")
+    oPicker.setCurrentFilter("LibreOffice documents")
+    nResult = oPicker.execute()
+    If nResult = 1 Then
+        aFiles = oPicker.getFiles()
+        If UBound(aFiles) >= 0 Then
+            sURL = aFiles(0)
+            mEditDlg.getControl(sControlName).Text = sURL
+        End If
+    End If
+    oPicker.dispose()
+End Sub
+
+
+Private Sub SaveEditDialog()
+    Dim sName As String, sTarget As String, sSource As String, sRange As String
+    sName = Trim(mEditDlg.getControl("txtName").Text)
+    sTarget = Trim(mEditDlg.getControl("txtTarget").Text)
+    sSource = Trim(mEditDlg.getControl("txtSource").Text)
+    sRange = Trim(mEditDlg.getControl("txtRange").Text)
+
+    Dim oActionResult As Result
+    If mIsEditing Then
+        Call EditPlaceholder(mEditingRecord.TargetDoc, mEditingRecord.Name, sSource, sRange, oActionResult)
+    Else
+        Call AddPlaceholder(sTarget, sName, sSource, sRange, oActionResult)
+    End If
+
+    If Not ShowResultErrors(oActionResult) Then
+        mEditDlg.endExecute()
+    End If
+End Sub
+</script:module>

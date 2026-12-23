@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_Helpers" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Shared UI helpers for UNO AWT dialogs and Result presentation.
+'
+' Public API:
+'   AddControl(DialogModel, ModelName, Service, PosX, PosY, Width, Height, Label)
+'   AddGridColumn(GridModel, Title, Width)
+'   ShowResultErrors(ByRef rResult As Result, Optional ByVal sTitle As String) As Boolean
+
+
+Public Sub AddControl(DialogModel As Object, ModelName As String, Service As String, PosX As Long, _
+    PosY As Long, Width As Long, Height As Long, Label As String)
+
+    If IsNull(DialogModel) Then
+        MsgBox "DialogModel is not initialized!", 16, "AddControl"
+        Exit Sub
+    End If
+
+    Dim Model As Object : Model = DialogModel.createInstance(Service)
+
+    With Model
+        .Name = ModelName
+        .PositionX = PosX
+        .PositionY = PosY
+        .Width = Width
+        .Height = Height
+    End With
+
+    If Service = "com.sun.star.awt.UnoControlFixedTextModel" _
+        Or Service = "com.sun.star.awt.UnoControlButtonModel" _
+    Then
+        Model.Label = Label
+    End If
+
+    If Service = "com.sun.star.awt.UnoControlEditModel" Then
+        Model.Text = Label
+    End If
+
+    If Service = "com.sun.star.awt.UnoControlListBoxModel" Then
+        Model.Dropdown = False
+        Model.MultiSelection = False
+    End If
+
+    DialogModel.insertByName(ModelName, Model)
+End Sub
+
+
+Public Sub AddGridColumn(GridModel As Object, Title As String, Width As Long)
+    If IsNull(GridModel) Then Exit Sub
+
+    Dim Columns As Object : Columns = GridModel.ColumnModel
+    Dim aColumn As Object : aColumn = Columns.createColumn()
+
+    With aColumn
+        .Title = Title
+        .ColumnWidth = Width
+        .Resizeable = True
+    End With
+
+    Columns.addColumn(aColumn)
+End Sub
+
+Public Sub ShowErrors(ByRef rResult As Result, Optional ByVal sTitle As String)
+    
+    If Not rResult.hasErrors Then Exit Function
+    
+    Dim sCaption As String : sCaption = "Placeholders"
+    Dim sText As String
+    
+    If Not IsMissing(sTitle) Then
+        If TryExtractErrorText(sTitle, sText) Then sCaption = sText
+    End If
+
+    Dim sMsg As String : sMsg = ""
+    Dim i As Long
+
+    If IsArray(rResult.Errors) Then
+        If HasArrayItems(rResult.Errors) Then
+            For i = LBound(rResult.Errors) To UBound(rResult.Errors)
+                If TryExtractErrorText(rResult.Errors(i), sText) Then
+                    If sMsg <> "" Then sMsg = sMsg & Chr(10)
+                    sMsg = sMsg & sText
+                End If
+            Next i
+        End If
+    End If
+
+    If sMsg = "" Then sMsg = "Operation failed."
+    MsgBox sMsg, 16, sCaption
+End Function
+
+</script:module>

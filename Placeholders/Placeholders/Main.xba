@@ -2,19 +2,14 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="Main" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-' Shared state for the Placeholders extension.
-Global gCount As Long
-Global gNames() As String, gTargets() As String, gSources() As String, gRanges() As String
-Global gMain As Object, gEdit As Object, gEditingIndex As Long
-Global gCurrentTarget As String
-Global gTargetItems() As String
+' Entry point for the Placeholders extension.
+'
+' Public API:
+'   ShowManager() - opens the main Placeholders management dialog
 
-' Entry point exposed by the extension menu.
+GlobalScope.BasicLibraries.LoadLibrary("ScriptForge")
+
 Public Sub ShowManager()
-    Call LoadData()
     Call BuildMainDialog()
-    gMain.Execute()
-    gMain.dispose()
-    gMain = Nothing
 End Sub
 </script:module>

@@ -33,24 +33,33 @@ End Function
 Public Type Result
     Ok As Boolean
     Data As Variant
-    hasErrors As Boolean
+    HasErrors As Boolean
     Errors() As String
 End Type
 
 
 Public Function CreateResult(Optional vData As Variant, Optional vErrors As Variant) As Result
     Dim oResult As Result
+
+    oResult.Data = Empty
+    oResult.Errors = Empty
+    oResult.Ok = True
+    oResult.HasErrors = False
+    
     Dim aErrors() As String : ReDim aErrors(0 To -1)
     Dim bHasErrors As Boolean : bHasErrors = False
 
     If Not IsMissing(vErrors) Then
-        Call AppendErrors(aErrors, vErrors)
-        If HasArrayItems(aErrors) Then bHasErrors = True
+        If IsNonEmptyString(vErrors) Then
+
+        ElseIf HasArrayItems(vErrors) Then
+
+        End If
     End If
 
     If IsMissing(vData) Then
         oResult.Data = Empty
-    Else
+    Else 
         oResult.Data = vData
     End If
 
@@ -61,49 +70,31 @@ Public Function CreateResult(Optional vData As Variant, Optional vErrors As Vari
 End Function
 
 
-Private Function HasArrayItems(ByVal vArr As Variant) As Boolean
-    HasArrayItems = False
-    If Not IsArray(vArr) Then Exit Function
-    On Error GoTo EmptyArr
-    If UBound(vArr) >= LBound(vArr) Then HasArrayItems = True
-EmptyArr:
-End Function
+Public Sub AddErrorToResult(ByRef rResult As Result, ByVal sMessage As String)
+    Dim nLower As Long
+    Dim nUpper As Long
+    Dim nNewIndex As Long
 
-
-Private Sub AppendErrors(ByRef aErrors() As String, ByVal vErrors As Variant)
-    Dim i As Long, nIdx As Long
-    Dim sMsg As String
-
-    If IsArray(vErrors) Then
-        On Error GoTo Done
-        If UBound(vErrors) >= LBound(vErrors) Then
-            For i = LBound(vErrors) To UBound(vErrors)
-                If Not IsObject(vErrors(i)) And Not IsNull(vErrors(i)) And Not IsEmpty(vErrors(i)) Then
-                    sMsg = CStr(vErrors(i))
-                    If sMsg <> "" Then
-                        nIdx = GetNextErrorIndex(aErrors)
-                        ReDim Preserve aErrors(0 To nIdx)
-                        aErrors(nIdx) = sMsg
-                    End If
-                End If
-            Next i
-        End If
-    ElseIf Not IsObject(vErrors) And Not IsNull(vErrors) And Not IsEmpty(vErrors) Then
-        sMsg = CStr(vErrors)
-        If sMsg <> "" Then
-            nIdx = GetNextErrorIndex(aErrors)
-            ReDim Preserve aErrors(0 To nIdx)
-            aErrors(nIdx) = sMsg
-        End If
+    ' Визначаємо індекс для нового елемента
+    If Not IsArray(rResult.Errors) Then
+        nNewIndex = 0
+    ElseIf HasArrayItems(rResult.Errors) Then
+        nNewIndex = UBound(rResult.Errors) + 1
+    Else
+        nNewIndex = LBound(rResult.Errors)
     End If
 
-Done:
+    ' Збільшуємо масив зі збереженням попередніх помилок
+    If nNewIndex = 0 Then
+        ReDim Preserve rResult.Errors(0)
+    Else
+        nLower = LBound(rResult.Errors)
+        nUpper = UBound(rResult.Errors)
+        ReDim Preserve rResult.Errors(nLower To nNewIndex)
+    End If
+
+    rResult.Errors(nNewIndex) = sMessage
+    rResult.hasErrors = True
 End Sub
 
-
-Private Function GetNextErrorIndex(ByRef aErrors() As String) As Long
-    GetNextErrorIndex = 0
-    If Not HasArrayItems(aErrors) Then Exit Function
-    GetNextErrorIndex = UBound(aErrors) + 1
-End Function
 </script:module>

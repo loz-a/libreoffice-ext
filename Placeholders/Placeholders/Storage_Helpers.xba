@@ -1,0 +1,59 @@
+Option Explicit
+
+Public Function GetDocumentDisplayName(ByVal sURL As String) As String
+    If sURL = "" Then
+        GetDocumentDisplayName = ""
+        Exit Function
+    End If
+
+    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
+    Dim sPath As String
+
+    If Left(sURL, 7) = "file://" Then
+        sPath = oFS.ConvertFromUrl(sURL)
+    Else
+        sPath = sURL
+    End If
+
+    Do While Len(sPath) > 0 And (Right(sPath, 1) = "/" Or Right(sPath, 1) = Chr(92))
+        sPath = Left(sPath, Len(sPath) - 1)
+    Loop
+
+    GetDocumentDisplayName = oFS.GetName(sPath)
+End Function
+
+Public Function EncodeField(ByVal s As String) As String
+    s = Replace(s, "%", "%25")
+    s = Replace(s, Chr(9), "%09")
+    s = Replace(s, Chr(10), "%0A")
+    s = Replace(s, Chr(13), "%0D")
+    EncodeField = s
+End Function
+
+Public Function DecodeField(ByVal s As String) As String
+    s = Replace(s, "%0D", Chr(13))
+    s = Replace(s, "%0A", Chr(10))
+    s = Replace(s, "%09", Chr(9))
+    s = Replace(s, "%25", "%")
+    DecodeField = s
+End Function
+
+Public Function GetTargetDocsFrom(ByRef aPlaceholders() As Placeholder) As String()
+    Dim aResult() As String
+
+    If Not HasArrayItems(aPlaceholders) Then
+        GetTargetDocsFrom = aResult
+        Exit Function
+    End If
+
+    Dim nLower As Long : nLower = LBound(aPlaceholders)
+    Dim nUpper As Long : nUpper = UBound(aPlaceholders)
+    Dim i As Long
+
+    ReDim aResult(0 To nUpper - nLower)
+    For i = nLower To nUpper
+        aResult(i - nLower) = aPlaceholders(i).TargetDoc
+    Next i
+
+    GetTargetDocsFrom = aResult
+End Function

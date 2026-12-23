@@ -11,116 +11,125 @@
 '   EditPlaceholder(ByVal sTargetDoc, ByVal sName, ByVal sSourceDoc, ByVal sSourceRange As String, ByRef rResult As Result) - updates source fields
 '   DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByRef rResult As Result) - removes matching record
 
+Dim svc : svc = SF_Array
 
-Public Sub FetchPlaceholders(ByRef rResult As Result)
-    Call LoadPlaceholders(rResult)
-End Sub
-
-
-Public Sub AddPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
-    rResult = CreateResult()
+Public Function AddPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String) as Result
 
     sTargetDoc = Trim(sTargetDoc)
     sName = Trim(sName)
     sSourceDoc = Trim(sSourceDoc)
     sSourceRange = Trim(sSourceRange)
 
-    Call ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange, rResult)
+    Dim ValidationResult as Result : ValidationResult = ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange)
 
-    Dim aCurrent() As Placeholder
-    If Not TryLoadPlaceholders(aCurrent, rResult) Then Exit Sub
-    If rResult.hasErrors Then Exit Sub
-
-    If FindPlaceholderIndex(aCurrent, sTargetDoc, sName) >= 0 Then
-        Call AddActionError(rResult, "This placeholder already exists for the selected target document.")
-        Exit Sub
+    If (ValidationResult.hasErrors) Then
+        AddPlaceholder = ValidationResult
+        Exit Function
     End If
 
-    Dim oItem As Placeholder : oItem = CreatePlaceholder(sTargetDoc, sName, sSourceDoc, sSourceRange)
-    Dim nCount As Long : nCount = GetArrayLength(aCurrent)
-    Dim aUpdated() As Placeholder
-    ReDim aUpdated(0 To nCount)
+    Dim FetchPlaceholdersResult as Result : FetchPlaceholdersResult = FetchStoredPlaceholders()
 
-    Dim i As Long
-    For i = 0 To nCount - 1
-        aUpdated(i) = aCurrent(i)
-    Next i
-    aUpdated(nCount) = oItem
-
-    Dim oSaveResult As Result
-    Call SavePlaceholders(aUpdated, oSaveResult)
-    If oSaveResult.hasErrors Then
-        Call AppendResultErrors(rResult, oSaveResult.Errors)
-        Exit Sub
+    If FetchPlaceholdersResult.HasErrors Then
+        AddPlaceholder = FetchPlaceholdersResult
+        Exit Function
     End If
 
-    rResult = CreateResult(oItem)
-End Sub
+    Dim aStoredPlaceholders() as Placeholder : ReDim aStoredPlaceholders(0 To -1)
+    
+    If Not IsEmpty(FetchPlaceholdersResult.Data) Then
+        aStoredPlaceholders = FetchPlaceholdersResult.Data
+    End If
+
+    If FindPlaceholderIndex(aStoredPlaceholders, sTargetDoc, sName) >= 0 Then
+        AddPlaceholder = CreateResult(, Array("Такий Placeholder вже існує"))
+        Exit Function
+    End If
+
+    Dim oPlaceholder As Placeholder : oPlaceholder = CreatePlaceholder(sTargetDoc, sName, sSourceDoc, sSourceRange)
+    Dim nCount As Long : nCount = GetArrayLength(aStoredPlaceholders)
+    
+    Dim aUpdated() As Placeholder : aUpdated = svc.Append(aStoredPlaceholders, oPlaceholder)
+
+    Dim oResult As Result : oResult = SavePlaceholders(aUpdated)
+    If oResult.hasErrors Then
+        AddPlaceholder = CreateResult(, oResult.Errors)
+        Exit Function
+    End If
+
+    AddPlaceholder = oResult
+End Function
 
 
-Public Sub EditPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
-    rResult = CreateResult()
+Public Function EditPlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String) As Result
 
     sTargetDoc = Trim(sTargetDoc)
     sName = Trim(sName)
     sSourceDoc = Trim(sSourceDoc)
     sSourceRange = Trim(sSourceRange)
 
-    Call ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange, rResult)
+    Dim ValidationResult as Result : ValidationResult = ValidatePlaceholderFields(sTargetDoc, sName, sSourceDoc, sSourceRange)
 
-    Dim aUpdated() As Placeholder
-    If Not TryLoadPlaceholders(aUpdated, rResult) Then Exit Sub
-    If rResult.hasErrors Then Exit Sub
+    If (ValidationResult.hasErrors) Then
+        EditPlaceholder = ValidationResult
+        Exit Function
+    End If
 
-    Dim nIndex As Long : nIndex = FindPlaceholderIndex(aUpdated, sTargetDoc, sName)
+    Dim FetchPlaceholdersResult as Result : FetchPlaceholdersResult = FetchStoredPlaceholders()
+
+    If FetchPlaceholdersResult.HasErrors Then
+        EditPlaceholder = FetchPlaceholdersResult
+        Exit Function
+    End If
+
+    Dim nIndex As Long : nIndex = FindPlaceholderIndex(FetchPlaceholdersResult.Data, sTargetDoc, sName)
     If nIndex < 0 Then
-        Call AddActionError(rResult, "Placeholder not found.")
-        Exit Sub
+        EditPlaceholder = CreateResult(, Array("Placeholder для редагування відсутній"))
+        Exit Function
     End If
 
-    aUpdated(nIndex).SourceDoc = sSourceDoc
-    aUpdated(nIndex).SourceRange = sSourceRange
+    FetchPlaceholdersResult.Data(nIndex).SourceDoc = sSourceDoc
+    FetchPlaceholdersResult.Data(nIndex).SourceRange = sSourceRange
 
-    Dim oSaveResult As Result
-    Call SavePlaceholders(aUpdated, oSaveResult)
-    If oSaveResult.hasErrors Then
-        Call AppendResultErrors(rResult, oSaveResult.Errors)
-        Exit Sub
+    Dim oResult As Result : oResult = SavePlaceholders(FetchPlaceholdersResult.Data)
+    If oResult.hasErrors Then
+        EditPlaceholder = CreateResult(, oResult.Errors)
+        Exit Function
     End If
 
-    rResult = CreateResult(aUpdated(nIndex))
-End Sub
+    EditPlaceholder = CreateResult(FetchPlaceholdersResult.Data(nIndex))
+End Function
 
 
-Public Sub DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, ByRef rResult As Result)
-    rResult = CreateResult()
+Public Function DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String) As Result
 
     sTargetDoc = Trim(sTargetDoc)
     sName = Trim(sName)
 
-    If sTargetDoc = "" Then Call AddActionError(rResult, "Target document is required.")
-    If sName = "" Then Call AddActionError(rResult, "Name is required.")
+    Dim FetchPlaceholdersResult as Result : FetchPlaceholdersResult = FetchStoredPlaceholders()
 
-    Dim aCurrent() As Placeholder
-    If Not TryLoadPlaceholders(aCurrent, rResult) Then Exit Sub
-    If rResult.hasErrors Then Exit Sub
-
-    Dim nIndex As Long : nIndex = FindPlaceholderIndex(aCurrent, sTargetDoc, sName)
-    If nIndex < 0 Then
-        Call AddActionError(rResult, "Placeholder not found.")
-        Exit Sub
+    If FetchPlaceholdersResult.HasErrors Then
+        DeletePlaceholder = FetchPlaceholdersResult
+        Exit Function
     End If
 
-    Dim oDeleted As Placeholder : oDeleted = aCurrent(nIndex)
-    Dim nCount As Long : nCount = GetArrayLength(aCurrent)
+    Dim nIndex As Long : nIndex = FindPlaceholderIndex(FetchPlaceholdersResult.Data, sTargetDoc, sName)
+    If nIndex < 0 Then
+        DeletePlaceholder = CreateResult(, Array("Placeholder для видалення відсутній"))
+        Exit Function
+    End If
+
+    Dim oDeleted As Placeholder : oDeleted = FetchPlaceholdersResult.Data(nIndex)
+
+    Dim nStoredCount As Long : nStoredCount = GetArrayLength(FetchPlaceholdersResult.Data)
     Dim aUpdated() As Placeholder
 
-    If nCount > 1 Then
-        ReDim aUpdated(0 To nCount - 2)
+    If nStoredCount > 1 Then
+        ReDim aUpdated(0 To nStoredCount - 2)
         Dim i As Long, nNewIdx As Long : nNewIdx = 0
-        For i = 0 To nCount - 1
+        
+        For i = 0 To nStoredCount - 1
             If i <> nIndex Then
-                aUpdated(nNewIdx) = aCurrent(i)
+                aUpdated(nNewIdx) = FetchPlaceholdersResult.Data(i)
                 nNewIdx = nNewIdx + 1
             End If
         Next i
@@ -128,48 +137,14 @@ Public Sub DeletePlaceholder(ByVal sTargetDoc As String, ByVal sName As String, 
         ReDim aUpdated(0 To -1)
     End If
 
-    Dim oSaveResult As Result
-    Call SavePlaceholders(aUpdated, oSaveResult)
-    If oSaveResult.hasErrors Then
-        Call AppendResultErrors(rResult, oSaveResult.Errors)
-        Exit Sub
+    Dim oResult As Result : oResult = SavePlaceholders(aUpdated)
+    If oResult.hasErrors Then
+        DeletePlaceholder = CreateResult(, oResult.Errors)
+        Exit Function
     End If
 
-    rResult = CreateResult(oDeleted)
+    DeletePlaceholder = CreateResult(oDeleted)
 End Sub
-
-
-Private Function TryLoadPlaceholders(ByRef rItems() As Placeholder, ByRef rResult As Result) As Boolean
-    TryLoadPlaceholders = False
-    ReDim rItems(0 To -1)
-
-    Dim oLoadResult As Result
-    Call LoadPlaceholders(oLoadResult)
-
-    If oLoadResult.hasErrors Then
-        Call AppendResultErrors(rResult, oLoadResult.Errors)
-        Exit Function
-    End If
-
-    If Not IsArray(oLoadResult.Data) Then
-        Call AddActionError(rResult, "Invalid placeholders data format.")
-        Exit Function
-    End If
-
-    rItems = oLoadResult.Data
-    TryLoadPlaceholders = True
-End Function
-
-
-Private Function GetArrayLength(ByRef aItems() As Placeholder) As Long
-    GetArrayLength = 0
-    If Not IsArray(aItems) Then Exit Function
-    On Error GoTo EmptyArr
-    If UBound(aItems) >= LBound(aItems) Then
-        GetArrayLength = UBound(aItems) - LBound(aItems) + 1
-    End If
-EmptyArr:
-End Function
 
 
 Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sTargetDoc As String, ByVal sName As String) As Long
@@ -188,73 +163,21 @@ Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sTarg
 End Function
 
 
-Private Sub ValidatePlaceholderFields(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String, ByRef rResult As Result)
-    If sTargetDoc = "" Then Call AddActionError(rResult, "Target document is required.")
-    If sName = "" Then Call AddActionError(rResult, "Name is required.")
-    If sSourceDoc = "" Then Call AddActionError(rResult, "Source document is required.")
+Private Function ValidatePlaceholderFields(ByVal sTargetDoc As String, ByVal sName As String, ByVal sSourceDoc As String, ByVal sSourceRange As String)
+    Dim rResult as Result : rResult = CreateResult()
+    
+    If sTargetDoc = ""   Then Call AddActionError(rResult, "Target document is required.")
+    If sName = ""        Then Call AddActionError(rResult, "Name is required.")
+    If sSourceDoc = ""   Then Call AddActionError(rResult, "Source document is required.")
     If sSourceRange = "" Then Call AddActionError(rResult, "Source range is required.")
-End Sub
+    
+    ValidatePlaceholderFields = rResult
+End Function
 
 
 Private Sub AddActionError(ByRef rResult As Result, ByVal sMessage As String)
     If Trim(sMessage) = "" Then Exit Sub
-    Call AppendResultErrors(rResult, Array(sMessage))
+    Call ArrayPushString(rResult.Errors, sMessage)
 End Sub
 
-
-Private Sub AppendResultErrors(ByRef rResult As Result, ByVal vErrors As Variant)
-    Dim aCombined() As String : ReDim aCombined(0 To -1)
-    Dim i As Long, nIdx As Long
-
-    If IsArray(rResult.Errors) Then
-        On Error GoTo CheckNewErrors
-        If UBound(rResult.Errors) >= LBound(rResult.Errors) Then
-            For i = LBound(rResult.Errors) To UBound(rResult.Errors)
-                If Not IsObject(rResult.Errors(i)) And Not IsNull(rResult.Errors(i)) And Not IsEmpty(rResult.Errors(i)) Then
-                    If CStr(rResult.Errors(i)) <> "" Then
-                        nIdx = GetStringArrayNextIndex(aCombined)
-                        ReDim Preserve aCombined(0 To nIdx)
-                        aCombined(nIdx) = CStr(rResult.Errors(i))
-                    End If
-                End If
-            Next i
-        End If
-    End If
-
-CheckNewErrors:
-    On Error GoTo SaveCombined
-    If IsArray(vErrors) Then
-        If UBound(vErrors) >= LBound(vErrors) Then
-            For i = LBound(vErrors) To UBound(vErrors)
-                If Not IsObject(vErrors(i)) And Not IsNull(vErrors(i)) And Not IsEmpty(vErrors(i)) Then
-                    If CStr(vErrors(i)) <> "" Then
-                        nIdx = GetStringArrayNextIndex(aCombined)
-                        ReDim Preserve aCombined(0 To nIdx)
-                        aCombined(nIdx) = CStr(vErrors(i))
-                    End If
-                End If
-            Next i
-        End If
-    ElseIf Not IsObject(vErrors) And Not IsNull(vErrors) And Not IsEmpty(vErrors) Then
-        If CStr(vErrors) <> "" Then
-            nIdx = GetStringArrayNextIndex(aCombined)
-            ReDim Preserve aCombined(0 To nIdx)
-            aCombined(nIdx) = CStr(vErrors)
-        End If
-    End If
-
-SaveCombined:
-    rResult = CreateResult(rResult.Data, aCombined)
-End Sub
-
-
-Private Function GetStringArrayNextIndex(ByRef aItems() As String) As Long
-    GetStringArrayNextIndex = 0
-    If Not IsArray(aItems) Then Exit Function
-    On Error GoTo EmptyArr
-    If UBound(aItems) >= LBound(aItems) Then
-        GetStringArrayNextIndex = UBound(aItems) + 1
-    End If
-EmptyArr:
-End Function
 </script:module>

@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Storage_Placeholders" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Persistent storage and path formatting.
+' Storage: $(user)/placeholders.tsv (UTF-8, tab-separated, %XX field encoding).
+'
+' Public API:
+'   FetchStoredPlaceholders(ByRef rResult As Result) - populates rResult.Data with cached Placeholder() or reads TSV into rResult
+'   SavePlaceholders(ByRef aPlaceholders() As Placeholder, ByRef rResult As Result) - atomically writes TSV via .tmp into rResult
+'   FilterStoredPlaceholders(ByVal sSourceDoc As String, ByRef rResult As Result) - populates rResult.Data with Placeholder() matching SourceDoc
+
+
+Dim CachedPlaceholders() As Placeholder
+Dim IsPlaceholdersCached As Boolean : IsPlaceholdersCached = False
+
+
+Private Function GetStorageFilePath() As String
+    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
+    GetStorageFilePath = oFS.BuildPath(oFS.UserDataFolder, "placeholders.tsv")
+End Function
+
+
+Public Function FetchStoredPlaceholders() As Result    
+
+    If IsPlaceholdersCached Then 
+        FetchStoredPlaceholders = CreateResult(CachedPlaceholders)
+        Exit Function
+    End If
+
+    Dim rRead As Result : rRead = ReadPlaceholdersTSV()
+    
+    FetchStoredPlaceholders = rRead
+
+    If rRead.hasErrors Then
+        Exit Function
+    End If
+
+    If IsArray(rRead.Data) Then
+        CachedPlaceholders = rRead.Data
+        IsPlaceholdersCached = True
+        Exit Function
+    End If
+    
+    ReDim CachedPlaceholders(0 To -1)
+    IsPlaceholdersCached = False
+End Function
+
+
+Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Result
+ 
+    On Error GoTo ErrHandler
+
+    If Not IsArray(aPlaceholders) Then
+        SavePlaceholders = CreateResult(, Array("Invalid placeholders array."))
+        Exit Function
+    End If
+
+    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")    
+    Dim sTargetPath As String : sTargetPath = GetStorageFilePath()
+    Dim sTempPath As String : sTempPath = sTargetPath & ".tmp"
+    
+    Dim i As Long
+    Dim sLine As String   
+
+    If oFS.FileExists(sTempPath) Then
+        oFS.DeleteFile(sTempPath)
+    End If
+
+    Dim oOut As Object : Set oOut = oFS.CreateTextFile(sTempPath, True)
+    oOut.Encoding = "UTF-8"
+
+    If HasArrayItems(aPlaceholders) Then
+        For i = LBound(aPlaceholders) To UBound(aPlaceholders)
+            sLine = EncodeField(aPlaceholders(i).TargetDoc) & Chr(9) & _
+                    EncodeField(aPlaceholders(i).Name) & Chr(9) & _
+                    EncodeField(aPlaceholders(i).SourceDoc) & Chr(9) & _
+                    EncodeField(aPlaceholders(i).SourceRange)
+            oOut.WriteLine(sLine)
+        Next i
+    End If
+
+    oOut.CloseFile()
+    Set oOut = Nothing
+
+    If oFS.FileExists(sTargetPath) Then
+        oFS.DeleteFile(sTargetPath)
+    End If
+    oFS.MoveFile(sTempPath, sTargetPath)
+
+    ReDim CachedPlaceholders(0 To -1)
+    IsPlaceholdersCached = False
+
+    SavePlaceholders = CreateResult()
+    Exit Function
+
+ErrHandler:
+    Dim sErrMsg As String : sErrMsg = "Failed to save placeholders TSV."
+    
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
+    End If
+
+    On Error Resume Next
+    If Not oOut Is Nothing Then
+        oOut.CloseFile()
+        Set oOut = Nothing
+    End If
+
+    ' If Not oFS Is Nothing And sTempPath <> "" Then
+    '     If oFS.FileExists(sTempPath) Then
+    '         oFS.DeleteFile(sTempPath)
+    '     End If
+    ' End If
+
+    SavePlaceholders = CreateResult(, Array(sErrMsg))
+End Function
+
+
+Public Function FilterStoredPlaceholdersBySourceDoc(ByVal sSourceDoc As String) as Result
+    On Error GoTo ErrHandler
+
+    Dim rFetchResult As Result : rFetchResult = FetchStoredPlaceholders()
+    
+    If rFetchResult.hasErrors or IsEmpty(rFetchResult.Data) Then
+        FilterStoredPlaceholdersBySourceDoc = rFetchResult
+        Exit Function
+    End If
+
+    Dim aPlaceholders() As Placeholder : aPlaceholders = rFetchResult.Data
+    If Not HasArrayItems(aPlaceholders) Then
+        FilterStoredPlaceholdersBySourceDoc = rFetchResult
+        Exit Function
+    End If
+
+    Dim i As Long
+    Dim n As Long : n = -1
+    Dim aFiltered() as Placeholder
+
+    For i = LBound(aPlaceholders) To UBound(aPlaceholders)
+        If aPlaceholders(i).SourceDoc = sSourceDoc Then
+            n = n + 1
+            ReDim Preserve aFiltered(0 To n)
+            aFiltered(n) = aPlaceholders(i)
+        End If
+    Next i
+
+    FilterStoredPlaceholdersBySourceDoc = CreateResult(aFiltered)
+    Exit Function
+
+ErrHandler:
+    Dim sErrMsg As String : sErrMsg = "Failed to filter placeholders."
+
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
+    End If
+
+    ReDim aFiltered(0 To -1)
+    FilterStoredPlaceholdersBySourceDoc = CreateResult(, Array(sErrMsg))
+End Function
+
+
+Private Function ReadPlaceholdersTSV() as Result
+    Dim aPlaceholders() As Placeholder : ReDim aPlaceholders(0 To -1)
+
+    On Error GoTo ErrHandler
+
+    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
+    Dim sPath As String : sPath = GetStorageFilePath()
+
+    If Not oFS.FileExists(sPath) Then
+        ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+        Exit Function
+    End If
+
+    Dim oIn As Object : Set oIn = oFS.OpenTextFile(sPath, False)
+    oIn.Encoding = "UTF-8"
+
+    Dim LineCollection As New Collection
+    Dim sLine As String
+
+    Do While Not oIn.AtEndOfStream
+        sLine = oIn.ReadLine()
+        
+        If Right(sLine, 1) = Chr(13) Then
+            sLine = Left(sLine, Len(sLine) - 1)
+        End If
+        
+        If sLine <> "" Then
+            LineCollection.Add(sLine)
+        End If
+    Loop
+
+    oIn.CloseFile()
+    Set oIn = Nothing
+
+    If LineCollection.Count = 0 Then
+        ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+        Exit Function
+    End If
+
+    ReDim aPlaceholders(0 To LineCollection.Count - 1)
+
+    Dim i As Long
+    Dim Fields As Variant
+
+    For i = 1 To LineCollection.Count
+        Fields = Split(LineCollection(i), Chr(9))
+
+        With aPlaceholders(i - 1)
+            If UBound(Fields) >= 0 Then .Name = DecodeField(CStr(Fields(0)))
+            If UBound(Fields) >= 1 Then .TargetDoc = DecodeField(CStr(Fields(1)))
+            If UBound(Fields) >= 2 Then .SourceDoc = DecodeField(CStr(Fields(2)))
+            If UBound(Fields) >= 3 Then .SourceRange = DecodeField(CStr(Fields(3)))
+        End With
+    Next i
+
+    ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+    Exit Function
+
+ErrHandler:
+    Dim sErrMsg As String : sErrMsg = "Failed to read placeholders TSV."
+
+    If Err.Description <> "" Or Err.Number <> 0 Then
+        sErrMsg = sErrMsg &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
+    End If
+
+    On Error Resume Next
+
+    If Not oIn Is Nothing Then
+        oIn.CloseFile()
+        Set oIn = Nothing
+    End If
+
+    ReDim aPlaceholders(0 To -1)
+    ReadPlaceholdersTSV = CreateResult(, Array(sErrMsg))
+End Function
+
+</script:module>
