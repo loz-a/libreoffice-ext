@@ -3,7 +3,7 @@ You are my senior engineering partner for the development of the LibreOffice ext
 # LibreOffice Extension Technical Specification
 
 **GitHub repository:** https://github.com/loz-a/libreoffice-ext.git  
-**Version:** Updated revision  
+**Version:** 1.0  
 **Environment:** LibreOffice 26.2, Ubuntu 26  
 **Language:** LibreOffice Basic  
 **Packaging:** `.oxt`

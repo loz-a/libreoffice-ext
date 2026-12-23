@@ -32,11 +32,11 @@ esac
 
 PROJECT_DIR="${SCRIPT_DIR}/${PROJECT_NAME}"
 DESCRIPTION_FILE="${PROJECT_DIR}/description.xml"
-README_FILE="${PROJECT_DIR}/README_UK.txt"
 
-for file in "${DESCRIPTION_FILE}" "${README_FILE}"; do
-    [[ -f "${file}" ]] || { echo "Error: required file not found: ${file}"; exit 1; }
-done
+[[ -n "${DESCRIPTION_FILE}" && -f "${DESCRIPTION_FILE}" ]] || {
+    echo "Error: required file not found: ${DESCRIPTION_FILE}" >&2
+    exit 1
+}
 
 command -v zip >/dev/null 2>&1 || { echo "Error: 'zip' is not installed."; exit 1; }
 command -v unopkg >/dev/null 2>&1 || { echo "Error: 'unopkg' was not found in PATH."; exit 1; }
@@ -68,16 +68,10 @@ echo "Project:      ${PROJECT_NAME}"
 echo "Version:      ${CURRENT_VERSION} -> ${NEW_VERSION} (${VERSION_PART})"
 echo "Archive name: $(basename "${ARCHIVE}")"
 
-# Update version in description.xml and the first line of README_UK.txt.
+# Update version in description.xml.
 sed -i -E \
     "s/(<version[[:space:]]+value=\")[0-9]+\.[0-9]+\.[0-9]+(\"[[:space:]]*\/>)/\1${NEW_VERSION}\2/" \
     "${DESCRIPTION_FILE}"
-
-if ! grep -Eq '^[^0-9]*[0-9]+\.[0-9]+\.[0-9]+' "${README_FILE}"; then
-    echo "Error: no semantic version found on line 1 of ${README_FILE}."
-    exit 1
-fi
-sed -i -E "1s/[0-9]+\.[0-9]+\.[0-9]+/${NEW_VERSION}/" "${README_FILE}"
 
 # Read the Extension ID from this project's description.xml.
 EXTENSION_ID="$(
