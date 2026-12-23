@@ -20,12 +20,7 @@ End Type
 
 ' Creates a Placeholder by assigning the four required configuration values.
 ' The caller is responsible for validating business rules and file availability.
-Public Function CreatePlaceholder( _
-    ByVal sName As String, _
-    ByVal sValueColumn As String, _
-    ByVal sSrcPath As String, _
-    ByVal sSrcRange As String _
-) As Placeholder
+Public Function CreatePlaceholder(ByVal sName As String, ByVal sValueColumn As String, ByVal sSrcPath As String, ByVal sSrcRange As String) As Placeholder
     Dim oItem As Placeholder
 
     oItem.Name = sName
@@ -50,13 +45,7 @@ End Type
 
 ' Creates a TemplateConfig and copies the supplied placeholder array into it.
 ' This factory initializes the data model only; configuration validation is external.
-Public Function CreateTemplateConfig( _
-    ByVal sTemplate As String, _
-    ByVal sOutputDirectory As String, _
-    ByVal sOutputFilenamePattern As String, _
-    ByVal sDisplayName As String, _
-    ByRef aPlaceholders() As Placeholder _
-) As TemplateConfig
+Public Function CreateTemplateConfig(ByVal sTemplate As String, ByVal sOutputDirectory As String, ByVal sOutputFilenamePattern As String, ByVal sDisplayName As String, ByRef aPlaceholders() As Placeholder) As TemplateConfig
     Dim oConfig As TemplateConfig
 
     oConfig.Template = sTemplate
@@ -83,10 +72,7 @@ End Type
 ' Creates a successful Result by default, optionally carrying data and errors.
 ' vErrors accepts one non-empty String or an array of Strings; blank messages are ignored.
 ' Unsupported vErrors types are reported as an error instead of producing false success.
-Public Function CreateResult( _
-    Optional ByVal vData As Variant, _
-    Optional ByVal vErrors As Variant _
-) As Result
+Public Function CreateResult(Optional ByVal vData As Variant, Optional ByVal vErrors As Variant) As Result
     Dim oResult As Result
     Dim i As Long
     Dim bInvalidErrors As Boolean
@@ -130,20 +116,12 @@ End Function
 ' Appends one non-blank error message without discarding existing messages.
 ' The result flags are updated so that an errored Result can never report success.
 ' Blank or whitespace-only messages are ignored.
-Public Sub AddErrorToResult( _
-    ByRef rResult As Result, _
-    ByVal sMessage As String _
-)
-    Dim nLower As Long
-    Dim nUpper As Long
-
+Public Sub AddErrorToResult(ByRef rResult As Result, ByVal sMessage As String)
     If Not IsNonEmptyString(sMessage) Then Exit Sub
 
     If HasArrayItems(rResult.Errors) Then
-        nLower = LBound(rResult.Errors)
-        nUpper = UBound(rResult.Errors)
-        ReDim Preserve rResult.Errors(nLower To nUpper + 1)
-        rResult.Errors(nUpper + 1) = sMessage
+        ReDim Preserve rResult.Errors(LBound(rResult.Errors) To UBound(rResult.Errors) + 1)
+        rResult.Errors(UBound(rResult.Errors)) = sMessage
     Else
         ReDim rResult.Errors(0 To 0)
         rResult.Errors(0) = sMessage
