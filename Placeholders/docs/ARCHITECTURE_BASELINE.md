@@ -57,7 +57,7 @@ Responsible for user interaction:
 
 - configuration manager dialogs;
 - template and placeholder editing;
-- JSON import and export interaction;
+- XML import and export interaction;
 - Calc context-menu integration;
 - displaying validation results and generation diagnostics.
 
@@ -72,7 +72,7 @@ Coordinates application workflows.
 Its responsibilities include:
 
 - managing configuration operations;
-- coordinating JSON import and export;
+- coordinating XML import and export;
 - controlling document generation;
 - coordinating source data retrieval;
 - invoking template processors;
@@ -99,7 +99,7 @@ This layer should not depend on UI dialogs.
 
 Provides access to external LibreOffice and operating-system resources:
 
-- JSON file storage;
+- XML file storage;
 - file system operations;
 - Calc document access;
 - Writer document processing;
@@ -173,7 +173,7 @@ All shared types must be declared in `Types.xba`.
 | `ConfigurationManager` | Add, edit, delete, duplicate, and search configurations |
 | `ConfigurationValidator` | Validate configuration fields and uniqueness |
 | `ConfigurationStorage` | Load and save user configuration |
-| `ConfigurationExchange` | Import and export JSON configuration |
+| `ConfigurationExchange` | Import and export XML configuration |
 
 ### 4.4. Generation Modules
 
@@ -337,34 +337,34 @@ The exact LibreOffice Basic representation must be established during implementa
 
 ### 7.1. Storage
 
-Configuration is stored in JSON and belongs to the current operating-system user.
+Configuration is stored in XML and belongs to the current operating-system user.
 
 Configuration must not be embedded in Writer or Calc documents.
 
-The first version uses JSON Version 1.
+The first version uses XML Version 1, parsed and generated with the LibreOffice UNO XML DOM API.
 
-The JSON structure contains:
+The XML structure maps directly to the shared configuration model:
 
-```json
-{
-  "Version": 1,
-  "Templates": [
-    {
-      "Template": "/path/to/template.ott",
-      "OutputDirectory": "/path/to/output",
-      "OutputFilenamePattern": "Document {{Order.OrderNumber}}",
-      "DisplayName": "Generate document",
-      "Placeholders": [
-        {
-          "Name": "Order",
-          "ValueColumn": "OrderNumber",
-          "SrcPath": "/path/to/source.ods",
-          "SrcRange": "Sheet1.B"
-        }
-      ]
-    }
-  ]
-}
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration Version="1">
+  <Templates>
+    <TemplateConfig>
+      <Template>/path/to/template.ott</Template>
+      <OutputDirectory>/path/to/output</OutputDirectory>
+      <OutputFilenamePattern>Document {{Order.OrderNumber}}</OutputFilenamePattern>
+      <DisplayName>Generate document</DisplayName>
+      <Placeholders>
+        <Placeholder>
+          <Name>Order</Name>
+          <ValueColumn>OrderNumber</ValueColumn>
+          <SrcPath>/path/to/source.ods</SrcPath>
+          <SrcRange>Sheet1.B</SrcRange>
+        </Placeholder>
+      </Placeholders>
+    </TemplateConfig>
+  </Templates>
+</Configuration>
 ```
 
 No configuration history or `createdAt` / `updatedAt` fields are introduced in Version 1.
@@ -783,14 +783,14 @@ Implement:
 - configuration data model;
 - validation;
 - uniqueness rules;
-- JSON storage;
+- XML storage;
 - temporary-file saving;
 - import and export.
 
 Verification:
 
-- JSON round-trip;
-- invalid JSON handling;
+- XML round-trip;
+- invalid XML handling;
 - uniqueness validation;
 - failed-save preservation;
 - import and export behavior.
@@ -902,7 +902,7 @@ The following details are not architectural blockers, but must be investigated b
 |---|---|
 | LibreOffice Basic module structure | Determine the practical module and procedure boundaries |
 | Nested data structures | Determine a reliable representation for snapshots and generation contexts |
-| JSON codec | Select and verify a JSON parsing and serialization approach |
+| XML DOM | Use the LibreOffice UNO XML DOM API to parse and serialize the Version 1 configuration |
 | Open document lookup | Establish how to reliably identify an already-open source document |
 | Safe file replacement | Verify platform-compatible replacement behavior |
 | Writer TextPortion processing | Verify replacement across formatting boundaries |
@@ -920,8 +920,8 @@ The following decisions are fixed for Version 1:
 
 1. LibreOffice Basic is the implementation language.
 2. UNO API and ScriptForge are the primary LibreOffice integration technologies.
-3. Configuration is stored in user-scoped JSON.
-4. JSON import and export are included in Version 1.
+3. Configuration is stored in user-scoped XML.
+4. XML import and export are included in Version 1.
 5. Calc is the first and only source data provider.
 6. Writer and Calc templates are supported.
 7. Writer and Calc have separate template processors.
@@ -945,7 +945,7 @@ The architecture is considered implemented when:
 
 - the module structure reflects the responsibilities defined in this document;
 - UI, orchestration, business logic, and infrastructure are separated;
-- configuration is stored and exchanged using the defined JSON format;
+- configuration is stored and exchanged using the defined XML format;
 - configuration validation and working-copy behavior are implemented;
 - snapshot creation reads all required values from the same Calc row;
 - source document lifecycle rules are respected;

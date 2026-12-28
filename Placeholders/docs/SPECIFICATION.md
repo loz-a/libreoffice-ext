@@ -56,9 +56,9 @@ The first row in a Calc source contains headers; subsequent rows contain data.
 
 ### 4.1. Storage and Data Model
 
-- Configuration is stored in JSON, specific to the current OS user (`user` scope).
+- Configuration is stored in XML, specific to the current OS user (`user` scope).
 - Do not embed configuration in documents.
-- JSON import and export are included in the first version.
+- XML import and export are included in the first version.
 - Do not maintain change history; do not add `createdAt` or `updatedAt`.
 
 Base model:
@@ -95,54 +95,54 @@ TemplateConfig
     Placeholders()
 ```
 
-JSON representation:
+XML representation:
 
-```json
-{
-  "Version": 1,
-  "Templates": [
-    {
-      "Template": "/path/to/orders.ott",
-      "OutputDirectory": "/path/to/generated/orders",
-      "OutputFilenamePattern": "Замовлення {{Замовлення.НомерЗамовлення}}",
-      "DisplayName": "Згенерувати замовлення",
-      "Placeholders": [
-        {
-          "Name": "Замовлення",
-          "ValueColumn": "НомерЗамовлення",
-          "SrcPath": "/path/to/orders.ods",
-          "SrcRange": "Sheet1.B"
-        },
-        {
-          "Name": "Покупець",
-          "ValueColumn": "ПІБ",
-          "SrcPath": "/path/to/clients.ods",
-          "SrcRange": "Sheet1.C"
-        }
-      ]
-    },
-    {
-      "Template": "/path/to/invoice.ott",
-      "OutputDirectory": "/path/to/generated/invoices",
-      "OutputFilenamePattern": "Накладна {{Накладна.НомерНакладної}}",
-      "DisplayName": "Згенерувати накладну",
-      "Placeholders": [
-        {
-          "Name": "Накладна",
-          "ValueColumn": "НомерНакладної",
-          "SrcPath": "/path/to/invoices.ods",
-          "SrcRange": "Sheet1.B"
-        },
-        {
-          "Name": "Покупець",
-          "ValueColumn": "ПІБ",
-          "SrcPath": "/path/to/clients.ods",
-          "SrcRange": "Sheet1.C"
-        }
-      ]
-    }
-  ]
-}
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration Version="1">
+  <Templates>
+    <TemplateConfig>
+      <Template>/path/to/orders.ott</Template>
+      <OutputDirectory>/path/to/generated/orders</OutputDirectory>
+      <OutputFilenamePattern>Замовлення {{Замовлення.НомерЗамовлення}}</OutputFilenamePattern>
+      <DisplayName>Згенерувати замовлення</DisplayName>
+      <Placeholders>
+        <Placeholder>
+          <Name>Замовлення</Name>
+          <ValueColumn>НомерЗамовлення</ValueColumn>
+          <SrcPath>/path/to/orders.ods</SrcPath>
+          <SrcRange>Sheet1.B</SrcRange>
+        </Placeholder>
+        <Placeholder>
+          <Name>Покупець</Name>
+          <ValueColumn>ПІБ</ValueColumn>
+          <SrcPath>/path/to/clients.ods</SrcPath>
+          <SrcRange>Sheet1.C</SrcRange>
+        </Placeholder>
+      </Placeholders>
+    </TemplateConfig>
+    <TemplateConfig>
+      <Template>/path/to/invoice.ott</Template>
+      <OutputDirectory>/path/to/generated/invoices</OutputDirectory>
+      <OutputFilenamePattern>Накладна {{Накладна.НомерНакладної}}</OutputFilenamePattern>
+      <DisplayName>Згенерувати накладну</DisplayName>
+      <Placeholders>
+        <Placeholder>
+          <Name>Накладна</Name>
+          <ValueColumn>НомерНакладної</ValueColumn>
+          <SrcPath>/path/to/invoices.ods</SrcPath>
+          <SrcRange>Sheet1.B</SrcRange>
+        </Placeholder>
+        <Placeholder>
+          <Name>Покупець</Name>
+          <ValueColumn>ПІБ</ValueColumn>
+          <SrcPath>/path/to/clients.ods</SrcPath>
+          <SrcRange>Sheet1.C</SrcRange>
+        </Placeholder>
+      </Placeholders>
+    </TemplateConfig>
+  </Templates>
+</Configuration>
 ```
 
 The structure may be extended while preserving versioning.
@@ -175,7 +175,7 @@ The structure may be extended while preserving versioning.
 
 Main table: `PlaceholderEntity`, `Template`, `ValueColumn`, `Src`, `Range`, and, if necessary, availability status.
 
-Actions: Add, Edit, Delete, Duplicate, Import JSON, Export JSON, Validate.
+Actions: Add, Edit, Delete, Duplicate, Import XML, Export XML, Validate.
 
 When the manager is opened, check the availability of `Src` and `Template`. Statuses: `Available`, `Missing`, `Not verified`. Missing files do not prevent editing.
 
@@ -481,7 +481,7 @@ Adds, edits, and deletes placeholder configurations; searches for placeholders b
 
 ### Configuration Exchange
 
-Loads/saves JSON and imports/exports configuration.
+Loads/saves XML and imports/exports configuration.
 
 ### Source Data Provider
 
@@ -575,7 +575,7 @@ The central business operation is conceptually `Generate(Template)`. Its signatu
 15. If automatic saving fails, the document remains open for manual saving.
 16. Sources opened by the user are not closed or modified.
 17. Sources opened by the extension are opened as Read-only and closed by the extension.
-18. JSON import and export are included in the first version.
+18. XML import and export are included in the first version.
 
 ## 18. Details to Be Clarified During Implementation
 
