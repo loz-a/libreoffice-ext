@@ -2,238 +2,389 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="Storage_Placeholders" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-' Persistent storage and path formatting.
-' Storage: $(user)/placeholders.tsv (UTF-8, tab-separated, %XX field encoding).
+' User-scoped XML configuration storage.
+' The module maps the Version 1 XML format to TemplateConfig() and Placeholder().
+' It does not cache configuration; every load reads the current file contents.
 '
 ' Public API:
-'   FetchStoredPlaceholders(ByRef rResult As Result) - populates rResult.Data with cached Placeholder() or reads TSV into rResult
-'   SavePlaceholders(ByRef aPlaceholders() As Placeholder, ByRef rResult As Result) - atomically writes TSV via .tmp into rResult
-'   FilterStoredPlaceholders(ByVal sSourceDoc As String, ByRef rResult As Result) - populates rResult.Data with Placeholder() matching SourceDoc
+'   LoadConfiguration() - loads the user configuration into Result.Data
+'   SaveConfiguration(aTemplates()) - validates and safely saves the user configuration
+'   ImportConfiguration(sFilePath) - imports an XML file into Result.Data without saving
+'   ExportConfiguration(aTemplates(), sFilePath) - exports the supplied configuration
+'
+' Save operations write and verify a temporary file before replacing the target.
+' The previous file is moved to a backup and restored if replacement fails.
 
 
-Dim CachedPlaceholders() As Placeholder
-Dim IsPlaceholdersCached As Boolean : IsPlaceholdersCached = False
+Private Const XML_VERSION As String = "1"
+Private Const CONFIG_FILE_NAME As String = "placeholders.xml"
 
 
-Private Function GetStorageFilePath() As String
+Public Function LoadConfiguration() As Result
+    Dim sPath As String : sPath = GetConfigurationFilePath()
+    Dim oSFA As Object : Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+
+    If Not oSFA.exists(GetFileURL(sPath)) Then
+        Dim aEmpty() As TemplateConfig : ReDim aEmpty(0 To -1)
+        LoadConfiguration = CreateResult(aEmpty)
+        Exit Function
+    End If
+
+    LoadConfiguration = ReadConfigurationFile(sPath)
+End Function
+
+
+Public Function SaveConfiguration(ByRef aTemplates() As TemplateConfig) As Result
+    Dim rDocument As Result : rDocument = BuildConfigurationDocument(aTemplates)
+    If rDocument.HasErrors Then
+        SaveConfiguration = rDocument
+        Exit Function
+    End If
+
+    Dim oDocument As Object : Set oDocument = rDocument.Data
+    SaveConfiguration = WriteConfigurationSafely(oDocument, GetConfigurationFilePath())
+End Function
+
+
+Public Function ImportConfiguration(ByVal sFilePath As String) As Result
+    If Not IsNonEmptyString(sFilePath) Then
+        ImportConfiguration = CreateResult(, Array("Import file path is required."))
+        Exit Function
+    End If
+
+    ImportConfiguration = ReadConfigurationFile(sFilePath)
+End Function
+
+
+Public Function ExportConfiguration(ByRef aTemplates() As TemplateConfig, ByVal sFilePath As String) As Result
+    If Not IsNonEmptyString(sFilePath) Then
+        ExportConfiguration = CreateResult(, Array("Export file path is required."))
+        Exit Function
+    End If
+
+    Dim rDocument As Result : rDocument = BuildConfigurationDocument(aTemplates)
+    If rDocument.HasErrors Then
+        ExportConfiguration = rDocument
+        Exit Function
+    End If
+
+    Dim oDocument As Object : Set oDocument = rDocument.Data
+    ExportConfiguration = WriteConfigurationSafely(oDocument, sFilePath)
+End Function
+
+
+Private Function GetConfigurationFilePath() As String
     Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
-    GetStorageFilePath = oFS.BuildPath(oFS.UserDataFolder, "placeholders.tsv")
+    GetConfigurationFilePath = oFS.BuildPath(oFS.UserDataFolder, CONFIG_FILE_NAME)
 End Function
 
 
-Public Function FetchStoredPlaceholders() As Result    
-
-    If IsPlaceholdersCached Then 
-        FetchStoredPlaceholders = CreateResult(CachedPlaceholders)
-        Exit Function
+Private Function GetFileURL(ByVal sFilePath As String) As String
+    If LCase(Left(sFilePath, 7)) = "file://" Then
+        GetFileURL = sFilePath
+    Else
+        GetFileURL = ConvertToURL(sFilePath)
     End If
-
-    Dim rRead As Result : rRead = ReadPlaceholdersTSV()
-    
-    FetchStoredPlaceholders = rRead
-
-    If rRead.hasErrors Then
-        Exit Function
-    End If
-
-    If IsArray(rRead.Data) Then
-        CachedPlaceholders = rRead.Data
-        IsPlaceholdersCached = True
-        Exit Function
-    End If
-    
-    ReDim CachedPlaceholders(0 To -1)
-    IsPlaceholdersCached = False
 End Function
 
 
-Public Function SavePlaceholders(ByRef aPlaceholders() As Placeholder) As Result
- 
+Private Function ReadConfigurationFile(ByVal sFilePath As String) As Result
+    Dim rDocument As Result : rDocument = LoadXmlDocument(sFilePath)
+    If rDocument.HasErrors Then
+        ReadConfigurationFile = rDocument
+        Exit Function
+    End If
+
+    Dim oDocument As Object : Set oDocument = rDocument.Data
+    ReadConfigurationFile = ParseConfigurationDocument(oDocument)
+End Function
+
+
+Private Function ParseConfigurationDocument(ByVal oDocument As Object) As Result
     On Error GoTo ErrHandler
 
-    If Not IsArray(aPlaceholders) Then
-        SavePlaceholders = CreateResult(, Array("Invalid placeholders array."))
+    If Not IsObject(oDocument) Then
+        ParseConfigurationDocument = CreateResult(, Array("XML document is not available."))
         Exit Function
     End If
 
-    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")    
-    Dim sTargetPath As String : sTargetPath = GetStorageFilePath()
-    Dim sTempPath As String : sTempPath = sTargetPath & ".tmp"
-    
-    Dim i As Long
-    Dim sLine As String   
-
-    If oFS.FileExists(sTempPath) Then
-        oFS.DeleteFile(sTempPath)
+    Dim oRoot As Object : Set oRoot = oDocument.getDocumentElement()
+    If oRoot.getNodeName() &lt;&gt; "Configuration" Then
+        ParseConfigurationDocument = CreateResult(, Array("Invalid XML root element. Expected Configuration."))
+        Exit Function
     End If
 
-    Dim oOut As Object : Set oOut = oFS.CreateTextFile(sTempPath, True)
-    oOut.Encoding = "UTF-8"
+    If oRoot.getAttribute("Version") &lt;&gt; XML_VERSION Then
+        ParseConfigurationDocument = CreateResult(, Array("Unsupported configuration XML version."))
+        Exit Function
+    End If
 
-    If HasArrayItems(aPlaceholders) Then
-        For i = LBound(aPlaceholders) To UBound(aPlaceholders)
-            sLine = EncodeField(aPlaceholders(i).TargetDoc) & Chr(9) & _
-                    EncodeField(aPlaceholders(i).Name) & Chr(9) & _
-                    EncodeField(aPlaceholders(i).SourceDoc) & Chr(9) & _
-                    EncodeField(aPlaceholders(i).SourceRange)
-            oOut.WriteLine(sLine)
+    Dim oTemplatesNode As Object
+    If Not FindSingleDirectChild(oRoot, "Templates", oTemplatesNode) Then
+        ParseConfigurationDocument = CreateResult(, Array("Configuration must contain exactly one Templates element."))
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : ReDim aTemplates(0 To -1)
+    Dim oChildren As Object : Set oChildren = oTemplatesNode.getChildNodes()
+    Dim i As Long, nTemplate As Long : nTemplate = 0
+
+    For i = 0 To oChildren.getLength() - 1
+        Dim oChild As Object : Set oChild = oChildren.item(i)
+        If oChild.getNodeType() = 1 And oChild.getNodeName() = "TemplateConfig" Then
+            Dim oConfig As TemplateConfig
+            If Not ReadTemplateConfig(oChild, oConfig) Then
+                ParseConfigurationDocument = CreateResult(, Array("Invalid TemplateConfig element at position " &amp; CStr(nTemplate + 1) &amp; "."))
+                Exit Function
+            End If
+
+            ReDim Preserve aTemplates(0 To nTemplate)
+            aTemplates(nTemplate) = oConfig
+            nTemplate = nTemplate + 1
+        End If
+    Next i
+
+    ParseConfigurationDocument = CreateResult(aTemplates)
+    Exit Function
+
+ErrHandler:
+    Dim sMessage As String : sMessage = "Failed to parse configuration XML."
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
+    End If
+    ParseConfigurationDocument = CreateResult(, Array(sMessage))
+End Function
+
+
+Private Function ReadTemplateConfig(ByVal oNode As Object, ByRef rConfig As TemplateConfig) As Boolean
+    Dim sTemplate As String, sOutputDirectory As String
+    Dim sFilenamePattern As String, sDisplayName As String
+    Dim oPlaceholdersNode As Object
+
+    ReadTemplateConfig = False
+
+    If Not ReadRequiredChildText(oNode, "Template", sTemplate) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "OutputDirectory", sOutputDirectory) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "OutputFilenamePattern", sFilenamePattern) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "DisplayName", sDisplayName) Then Exit Function
+    If Not FindSingleDirectChild(oNode, "Placeholders", oPlaceholdersNode) Then Exit Function
+
+    Dim aPlaceholders() As Placeholder : ReDim aPlaceholders(0 To -1)
+    Dim oChildren As Object : Set oChildren = oPlaceholdersNode.getChildNodes()
+    Dim i As Long, nPlaceholder As Long : nPlaceholder = 0
+
+    For i = 0 To oChildren.getLength() - 1
+        Dim oChild As Object : Set oChild = oChildren.item(i)
+        If oChild.getNodeType() = 1 And oChild.getNodeName() = "Placeholder" Then
+            Dim oPlaceholder As Placeholder
+            If Not ReadPlaceholder(oChild, oPlaceholder) Then Exit Function
+
+            ReDim Preserve aPlaceholders(0 To nPlaceholder)
+            aPlaceholders(nPlaceholder) = oPlaceholder
+            nPlaceholder = nPlaceholder + 1
+        End If
+    Next i
+
+    rConfig = CreateTemplateConfig(sTemplate, sOutputDirectory, sFilenamePattern, sDisplayName, aPlaceholders)
+    ReadTemplateConfig = True
+End Function
+
+
+Private Function ReadPlaceholder(ByVal oNode As Object, ByRef rPlaceholder As Placeholder) As Boolean
+    Dim sName As String, sValueColumn As String
+    Dim sSrcPath As String, sSrcRange As String
+
+    ReadPlaceholder = False
+    If Not ReadRequiredChildText(oNode, "Name", sName) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "ValueColumn", sValueColumn) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "SrcPath", sSrcPath) Then Exit Function
+    If Not ReadRequiredChildText(oNode, "SrcRange", sSrcRange) Then Exit Function
+
+    rPlaceholder = CreatePlaceholder(sName, sValueColumn, sSrcPath, sSrcRange)
+    ReadPlaceholder = True
+End Function
+
+
+Private Function ReadRequiredChildText(ByVal oParent As Object, ByVal sName As String, ByRef rValue As String) As Boolean
+    Dim oElement As Object
+    ReadRequiredChildText = False
+
+    If Not FindSingleDirectChild(oParent, sName, oElement) Then Exit Function
+
+    rValue = ReadElementText(oElement)
+    ReadRequiredChildText = True
+End Function
+
+
+Private Function FindSingleDirectChild(ByVal oParent As Object, ByVal sName As String, ByRef rFound As Object) As Boolean
+    Dim oChildren As Object : Set oChildren = oParent.getChildNodes()
+    Dim oMatch As Object
+    Dim i As Long, nMatches As Long : nMatches = 0
+
+    For i = 0 To oChildren.getLength() - 1
+        Dim oChild As Object : Set oChild = oChildren.item(i)
+        If oChild.getNodeType() = 1 And oChild.getNodeName() = sName Then
+            Set oMatch = oChild
+            nMatches = nMatches + 1
+        End If
+    Next i
+
+    FindSingleDirectChild = (nMatches = 1)
+    If nMatches = 1 Then Set rFound = oMatch
+End Function
+
+
+Private Function ReadElementText(ByVal oElement As Object) As String
+    Dim oChildren As Object : Set oChildren = oElement.getChildNodes()
+    Dim i As Long, sValue As String : sValue = ""
+
+    For i = 0 To oChildren.getLength() - 1
+        Dim oChild As Object : Set oChild = oChildren.item(i)
+        If oChild.getNodeType() = 3 Or oChild.getNodeType() = 4 Then
+            sValue = sValue &amp; oChild.getNodeValue()
+        End If
+    Next i
+
+    ReadElementText = sValue
+End Function
+
+
+Private Function BuildConfigurationDocument(ByRef aTemplates() As TemplateConfig) As Result
+    On Error GoTo ErrHandler
+
+    Dim rCreated As Result : rCreated = CreateXmlDocument()
+    If rCreated.HasErrors Then
+        BuildConfigurationDocument = rCreated
+        Exit Function
+    End If
+
+    Dim oDocument As Object : Set oDocument = rCreated.Data
+    Dim oRoot As Object : Set oRoot = oDocument.createElement("Configuration")
+    Call oRoot.setAttribute("Version", XML_VERSION)
+    Call oDocument.appendChild(oRoot)
+
+    Dim oTemplates As Object : Set oTemplates = oDocument.createElement("Templates")
+    Call oRoot.appendChild(oTemplates)
+
+    If HasArrayItems(aTemplates) Then
+        Dim i As Long
+        For i = LBound(aTemplates) To UBound(aTemplates)
+            Dim oConfig As Object : Set oConfig = oDocument.createElement("TemplateConfig")
+            Call oTemplates.appendChild(oConfig)
+
+            Call AppendTextElement(oDocument, oConfig, "Template", aTemplates(i).Template)
+            Call AppendTextElement(oDocument, oConfig, "OutputDirectory", aTemplates(i).OutputDirectory)
+            Call AppendTextElement(oDocument, oConfig, "OutputFilenamePattern", aTemplates(i).OutputFilenamePattern)
+            Call AppendTextElement(oDocument, oConfig, "DisplayName", aTemplates(i).DisplayName)
+
+            Dim oPlaceholders As Object : Set oPlaceholders = oDocument.createElement("Placeholders")
+            Call oConfig.appendChild(oPlaceholders)
+
+            If HasArrayItems(aTemplates(i).Placeholders) Then
+                Dim j As Long
+                For j = LBound(aTemplates(i).Placeholders) To UBound(aTemplates(i).Placeholders)
+                    Dim oPlaceholder As Object : Set oPlaceholder = oDocument.createElement("Placeholder")
+                    Call oPlaceholders.appendChild(oPlaceholder)
+
+                    Call AppendTextElement(oDocument, oPlaceholder, "Name", aTemplates(i).Placeholders(j).Name)
+                    Call AppendTextElement(oDocument, oPlaceholder, "ValueColumn", aTemplates(i).Placeholders(j).ValueColumn)
+                    Call AppendTextElement(oDocument, oPlaceholder, "SrcPath", aTemplates(i).Placeholders(j).SrcPath)
+                    Call AppendTextElement(oDocument, oPlaceholder, "SrcRange", aTemplates(i).Placeholders(j).SrcRange)
+                Next j
+            End If
         Next i
     End If
 
-    oOut.CloseFile()
-    Set oOut = Nothing
-
-    If oFS.FileExists(sTargetPath) Then
-        oFS.DeleteFile(sTargetPath)
-    End If
-    oFS.MoveFile(sTempPath, sTargetPath)
-
-    ReDim CachedPlaceholders(0 To -1)
-    IsPlaceholdersCached = False
-
-    SavePlaceholders = CreateResult()
+    BuildConfigurationDocument = CreateResult(oDocument)
     Exit Function
 
 ErrHandler:
-    Dim sErrMsg As String : sErrMsg = "Failed to save placeholders TSV."
-    
-    If Err.Description <> "" Or Err.Number <> 0 Then
-        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
+    Dim sMessage As String : sMessage = "Failed to build configuration XML."
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
-
-    On Error Resume Next
-    If Not oOut Is Nothing Then
-        oOut.CloseFile()
-        Set oOut = Nothing
-    End If
-
-    ' If Not oFS Is Nothing And sTempPath <> "" Then
-    '     If oFS.FileExists(sTempPath) Then
-    '         oFS.DeleteFile(sTempPath)
-    '     End If
-    ' End If
-
-    SavePlaceholders = CreateResult(, Array(sErrMsg))
+    BuildConfigurationDocument = CreateResult(, Array(sMessage))
 End Function
 
 
-Public Function FilterStoredPlaceholdersBySourceDoc(ByVal sSourceDoc As String) as Result
-    On Error GoTo ErrHandler
-
-    Dim rFetchResult As Result : rFetchResult = FetchStoredPlaceholders()
-    
-    If rFetchResult.hasErrors or IsEmpty(rFetchResult.Data) Then
-        FilterStoredPlaceholdersBySourceDoc = rFetchResult
-        Exit Function
-    End If
-
-    Dim aPlaceholders() As Placeholder : aPlaceholders = rFetchResult.Data
-    If Not HasArrayItems(aPlaceholders) Then
-        FilterStoredPlaceholdersBySourceDoc = rFetchResult
-        Exit Function
-    End If
-
-    Dim i As Long
-    Dim n As Long : n = -1
-    Dim aFiltered() as Placeholder
-
-    For i = LBound(aPlaceholders) To UBound(aPlaceholders)
-        If aPlaceholders(i).SourceDoc = sSourceDoc Then
-            n = n + 1
-            ReDim Preserve aFiltered(0 To n)
-            aFiltered(n) = aPlaceholders(i)
-        End If
-    Next i
-
-    FilterStoredPlaceholdersBySourceDoc = CreateResult(aFiltered)
-    Exit Function
-
-ErrHandler:
-    Dim sErrMsg As String : sErrMsg = "Failed to filter placeholders."
-
-    If Err.Description <> "" Or Err.Number <> 0 Then
-        sErrMsg = sErrMsg & " [" & Err.Number & "] " & Err.Description
-    End If
-
-    ReDim aFiltered(0 To -1)
-    FilterStoredPlaceholdersBySourceDoc = CreateResult(, Array(sErrMsg))
-End Function
+Private Sub AppendTextElement(ByVal oDocument As Object, ByVal oParent As Object, ByVal sName As String, ByVal sValue As String)
+    Dim oElement As Object : Set oElement = oDocument.createElement(sName)
+    Dim oText As Object : Set oText = oDocument.createTextNode(sValue)
+    Call oElement.appendChild(oText)
+    Call oParent.appendChild(oElement)
+End Sub
 
 
-Private Function ReadPlaceholdersTSV() as Result
-    Dim aPlaceholders() As Placeholder : ReDim aPlaceholders(0 To -1)
+Private Function WriteConfigurationSafely(ByVal oDocument As Object, ByVal sTargetPath As String) As Result
+    Dim oSFA As Object
+    Dim bOriginalMoved As Boolean : bOriginalMoved = False
+    Dim bNewFileMoved As Boolean : bNewFileMoved = False
 
     On Error GoTo ErrHandler
 
-    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
-    Dim sPath As String : sPath = GetStorageFilePath()
-
-    If Not oFS.FileExists(sPath) Then
-        ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+    If Not IsNonEmptyString(sTargetPath) Then
+        WriteConfigurationSafely = CreateResult(, Array("Configuration file path is required."))
         Exit Function
     End If
 
-    Dim oIn As Object : Set oIn = oFS.OpenTextFile(sPath, False)
-    oIn.Encoding = "UTF-8"
+    Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
 
-    Dim LineCollection As New Collection
-    Dim sLine As String
+    Dim sTargetURL As String : sTargetURL = GetFileURL(sTargetPath)
+    Dim sTempURL As String : sTempURL = sTargetURL &amp; ".tmp"
+    Dim sBackupURL As String : sBackupURL = sTargetURL &amp; ".bak"
 
-    Do While Not oIn.AtEndOfStream
-        sLine = oIn.ReadLine()
-        
-        If Right(sLine, 1) = Chr(13) Then
-            sLine = Left(sLine, Len(sLine) - 1)
-        End If
-        
-        If sLine <> "" Then
-            LineCollection.Add(sLine)
-        End If
-    Loop
+    If oSFA.exists(sTempURL) Then Call oSFA.kill(sTempURL)
 
-    oIn.CloseFile()
-    Set oIn = Nothing
-
-    If LineCollection.Count = 0 Then
-        ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+    Dim rSaved As Result : rSaved = SaveXmlDocument(oDocument, sTempURL)
+    If rSaved.HasErrors Then
+        WriteConfigurationSafely = rSaved
         Exit Function
     End If
 
-    ReDim aPlaceholders(0 To LineCollection.Count - 1)
+    ' Verify that the temporary file is well-formed and follows the supported schema.
+    Dim rVerified As Result : rVerified = ReadConfigurationFile(sTempURL)
+    If rVerified.HasErrors Then
+        If oSFA.exists(sTempURL) Then Call oSFA.kill(sTempURL)
+        WriteConfigurationSafely = CreateResult(, Array("Temporary configuration verification failed."))
+        Exit Function
+    End If
 
-    Dim i As Long
-    Dim Fields As Variant
+    If oSFA.exists(sTargetURL) Then
+        If oSFA.exists(sBackupURL) Then Call oSFA.kill(sBackupURL)
+        Call oSFA.move(sTargetURL, sBackupURL)
+        bOriginalMoved = True
+    End If
 
-    For i = 1 To LineCollection.Count
-        Fields = Split(LineCollection(i), Chr(9))
+    Call oSFA.move(sTempURL, sTargetURL)
+    bNewFileMoved = True
 
-        With aPlaceholders(i - 1)
-            If UBound(Fields) >= 0 Then .Name = DecodeField(CStr(Fields(0)))
-            If UBound(Fields) >= 1 Then .TargetDoc = DecodeField(CStr(Fields(1)))
-            If UBound(Fields) >= 2 Then .SourceDoc = DecodeField(CStr(Fields(2)))
-            If UBound(Fields) >= 3 Then .SourceRange = DecodeField(CStr(Fields(3)))
-        End With
-    Next i
+    If bOriginalMoved Then
+        On Error Resume Next
+        Call oSFA.kill(sBackupURL)
+        On Error GoTo ErrHandler
+    End If
 
-    ReadPlaceholdersTSV = CreateResult(aPlaceholders)
+    WriteConfigurationSafely = CreateResult()
     Exit Function
 
 ErrHandler:
-    Dim sErrMsg As String : sErrMsg = "Failed to read placeholders TSV."
-
-    If Err.Description <> "" Or Err.Number <> 0 Then
-        sErrMsg = sErrMsg &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
+    Dim sMessage As String : sMessage = "Failed to safely replace configuration XML."
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
 
     On Error Resume Next
-
-    If Not oIn Is Nothing Then
-        oIn.CloseFile()
-        Set oIn = Nothing
+    If bOriginalMoved And Not bNewFileMoved Then
+        If Not oSFA.exists(sTargetURL) And oSFA.exists(sBackupURL) Then
+            Call oSFA.move(sBackupURL, sTargetURL)
+        End If
+    End If
+    If Not IsNull(oSFA) Then
+        If oSFA.exists(sTempURL) Then Call oSFA.kill(sTempURL)
     End If
 
-    ReDim aPlaceholders(0 To -1)
-    ReadPlaceholdersTSV = CreateResult(, Array(sErrMsg))
+    WriteConfigurationSafely = CreateResult(, Array(sMessage))
 End Function
 
+&lt;/script:module&gt;
 </script:module>
