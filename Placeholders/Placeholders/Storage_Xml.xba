@@ -26,7 +26,7 @@ Public Function CreateXmlDocument() As Result
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to create XML document."
     If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
-        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
 
     CreateXmlDocument = CreateResult(, Array(sMessage))
@@ -51,7 +51,7 @@ Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
     Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
 
     If Not oSFA.exists(sFileURL) Then
-        LoadXmlDocument = CreateResult(, Array("XML file does not exist: " & sFilePath))
+        LoadXmlDocument = CreateResult(, Array("XML file does not exist: " &amp; sFilePath))
         Exit Function
     End If
 
@@ -94,7 +94,7 @@ Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to load XML document."
     If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
-        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
 
     On Error Resume Next
@@ -143,7 +143,7 @@ Public Function SaveXmlDocument(ByVal oDocument As Object, ByVal sFilePath As St
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to save XML document."
     If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
-        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
 
     On Error Resume Next
