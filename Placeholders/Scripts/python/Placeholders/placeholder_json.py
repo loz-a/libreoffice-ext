@@ -1,8 +1,8 @@
-"""JSON codec and Basic-compatible adapter for Placeholder configuration.
+"""Version 1 configuration JSON codec for LibreOffice Basic.
 
-This module runs inside LibreOffice's embedded Python runtime. It uses only
-Python's standard library and exposes flat string-array interchange functions
-so LibreOffice Basic does not need to handle nested Python dictionaries.
+The module runs in LibreOffice's embedded Python runtime and uses only the
+Python standard library. Basic exchanges one tab-delimited string with this
+module; field values escape percent, tab, carriage return and line feed.
 """
 
 import json
@@ -11,8 +11,28 @@ import json
 _CONFIG_VERSION = 1
 
 
+def _escape_field(value):
+    """Escape a string using the matching Basic EncodeField convention."""
+    return (
+        value.replace("%", "%25")
+        .replace("\t", "%09")
+        .replace("\n", "%0A")
+        .replace("\r", "%0D")
+    )
+
+
+def _unescape_field(value):
+    """Decode the percent escapes emitted by Basic EncodeField."""
+    return (
+        value.replace("%0D", "\r")
+        .replace("%0A", "\n")
+        .replace("%09", "\t")
+        .replace("%25", "%")
+    )
+
+
 def _reject_duplicate_keys(pairs):
-    """Reject duplicate keys instead of silently accepting the last value."""
+    """Reject duplicate JSON keys instead of silently accepting the last."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -39,17 +59,10 @@ def _require_string(value, description):
 
 
 def decode_config_to_fields(json_text):
-    """Decode Version 1 JSON into a flat tuple of strings for Basic.
+    """Decode Version 1 JSON into one escaped, tab-delimited string.
 
-    Field order:
-      version, template_count,
-      for each template:
-        Template, OutputDirectory, OutputFilenamePattern, DisplayName,
-        placeholder_count,
-        for each placeholder:
-          Name, ValueColumn, SrcPath, SrcRange
-
-    Raises ValueError for malformed JSON or an unsupported schema shape.
+    Field order: version, template count, then for each template its four
+    scalar settings, placeholder count, and four fields per placeholder.
     """
     if not isinstance(json_text, str):
         raise ValueError("JSON input must be a string")
@@ -101,15 +114,15 @@ def decode_config_to_fields(json_text):
                     )
                 )
 
-    return tuple(fields)
+    return "\t".join(_escape_field(value) for value in fields)
 
 
-def encode_config_from_fields(fields):
-    """Encode a flat Basic string array using the Version 1 JSON schema."""
-    if not isinstance(fields, (tuple, list)):
-        raise ValueError("Configuration fields must be an array")
+def encode_config_from_fields(fields_text):
+    """Encode the Basic flat-field string as Version 1 configuration JSON."""
+    if not isinstance(fields_text, str):
+        raise ValueError("Configuration fields must be a string")
 
-    values = list(fields)
+    values = [_unescape_field(value) for value in fields_text.split("\t")]
     index = 0
 
     def take_string(description):
@@ -118,8 +131,6 @@ def encode_config_from_fields(fields):
             raise ValueError("Missing field: {}".format(description))
         value = values[index]
         index += 1
-        if not isinstance(value, str):
-            raise ValueError("{} must be a string".format(description))
         return value
 
     def take_count(description):
@@ -128,7 +139,7 @@ def encode_config_from_fields(fields):
             count = int(raw_value)
         except ValueError as exc:
             raise ValueError("{} must be a non-negative integer".format(description)) from exc
-        if count < 0:
+        if count < 0 or str(count) != raw_value:
             raise ValueError("{} must be a non-negative integer".format(description))
         return count
 
@@ -167,3 +178,6 @@ def encode_config_from_fields(fields):
 
     config = {"Version": _CONFIG_VERSION, "Templates": templates}
     return json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False)
+
+
+g_exportedScripts = (decode_config_to_fields, encode_config_from_fields)
