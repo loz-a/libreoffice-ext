@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Storage_Xml" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Low-level XML document operations based on the UNO XML DOM API.
+' This module does not know the Placeholder or TemplateConfig domain model.
+'
+' Public API:
+'   CreateXmlDocument() - creates an empty DOM document in Result.Data
+'   LoadXmlDocument(sFilePath) - parses a UTF-8 XML file into Result.Data
+'   SaveXmlDocument(oDocument, sFilePath) - serializes a DOM document to a UTF-8 file
+'
+' File paths passed to this module are system paths, not file URLs.
+' Callers are responsible for temporary-file creation and safe replacement.
+
+
+Public Function CreateXmlDocument() As Result
+    On Error GoTo ErrHandler
+
+    Dim oBuilder As Object : Set oBuilder = CreateUnoService("com.sun.star.xml.dom.DocumentBuilder")
+    Dim oDocument As Object : Set oDocument = oBuilder.newDocument()
+
+    CreateXmlDocument = CreateResult(oDocument)
+    Exit Function
+
+ErrHandler:
+    Dim sMessage As String : sMessage = "Failed to create XML document."
+    If Err.Number <> 0 Or Err.Description <> "" Then
+        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+    End If
+
+    CreateXmlDocument = CreateResult(, Array(sMessage))
+End Function
+
+
+Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
+    Dim oSFA As Object
+    Dim oInputStream As Object
+    Dim oTextInput As Object
+    Dim oPipe As Object
+    Dim oTextOutput As Object
+
+    On Error GoTo ErrHandler
+
+    If Not IsNonEmptyString(sFilePath) Then
+        LoadXmlDocument = CreateResult(, Array("XML file path is required."))
+        Exit Function
+    End If
+
+    Dim sFileURL As String : sFileURL = ConvertToURL(sFilePath)
+    Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+
+    If Not oSFA.exists(sFileURL) Then
+        LoadXmlDocument = CreateResult(, Array("XML file does not exist: " & sFilePath))
+        Exit Function
+    End If
+
+    Set oInputStream = oSFA.openFileRead(sFileURL)
+    Set oTextInput = CreateUnoService("com.sun.star.io.TextInputStream")
+    oTextInput.setInputStream(oInputStream)
+    oTextInput.setEncoding("UTF-8")
+
+    Dim sXml As String : sXml = oTextInput.readString("", False)
+    oTextInput.closeInput()
+    Set oTextInput = Nothing
+    Set oInputStream = Nothing
+
+    ' Version 1 configuration files do not require DTDs or entity declarations.
+    ' Reject them before parsing so imported XML cannot resolve external entities.
+    Dim sLowerXml As String : sLowerXml = LCase(sXml)
+    If InStr(sLowerXml, "<!doctype") > 0 Or InStr(sLowerXml, "<!entity") > 0 Then
+        LoadXmlDocument = CreateResult(, Array("XML document type and entity declarations are not allowed."))
+        Exit Function
+    End If
+
+    ' Parse the exact content that was inspected above, avoiding a second file read.
+    Set oPipe = CreateUnoService("com.sun.star.io.Pipe")
+    Set oTextOutput = CreateUnoService("com.sun.star.io.TextOutputStream")
+    oTextOutput.setOutputStream(oPipe)
+    oTextOutput.setEncoding("UTF-8")
+    oTextOutput.writeString(sXml)
+    oTextOutput.flush()
+    oTextOutput.closeOutput()
+    Set oTextOutput = Nothing
+
+    Dim oBuilder As Object : Set oBuilder = CreateUnoService("com.sun.star.xml.dom.DocumentBuilder")
+    Dim oDocument As Object : Set oDocument = oBuilder.parse(oPipe)
+    oPipe.closeInput()
+    Set oPipe = Nothing
+
+    LoadXmlDocument = CreateResult(oDocument)
+    Exit Function
+
+ErrHandler:
+    Dim sMessage As String : sMessage = "Failed to load XML document."
+    If Err.Number <> 0 Or Err.Description <> "" Then
+        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+    End If
+
+    On Error Resume Next
+    If Not oTextInput Is Nothing Then oTextInput.closeInput()
+    If Not oInputStream Is Nothing Then oInputStream.closeInput()
+    If Not oTextOutput Is Nothing Then oTextOutput.closeOutput()
+    If Not oPipe Is Nothing Then oPipe.closeInput()
+
+    LoadXmlDocument = CreateResult(, Array(sMessage))
+End Function
+
+
+Public Function SaveXmlDocument(ByVal oDocument As Object, ByVal sFilePath As String) As Result
+    Dim oSFA As Object
+    Dim oOutputStream As Object
+
+    On Error GoTo ErrHandler
+
+    If Not IsObject(oDocument) Then
+        SaveXmlDocument = CreateResult(, Array("A valid XML document is required."))
+        Exit Function
+    End If
+
+    If Not IsNonEmptyString(sFilePath) Then
+        SaveXmlDocument = CreateResult(, Array("XML file path is required."))
+        Exit Function
+    End If
+
+    Dim sFileURL As String : sFileURL = ConvertToURL(sFilePath)
+    Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+    Set oOutputStream = oSFA.openFileWrite(sFileURL)
+
+    Dim oWriter As Object : Set oWriter = CreateUnoService("com.sun.star.xml.sax.Writer")
+    oWriter.setOutputStream(oOutputStream)
+
+    ' XDocument implements XSAXSerializable; Writer receives the DOM SAX events.
+    oDocument.serialize(oWriter, Array())
+
+    oOutputStream.flush()
+    oOutputStream.closeOutput()
+    Set oOutputStream = Nothing
+
+    SaveXmlDocument = CreateResult()
+    Exit Function
+
+ErrHandler:
+    Dim sMessage As String : sMessage = "Failed to save XML document."
+    If Err.Number <> 0 Or Err.Description <> "" Then
+        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+    End If
+
+    On Error Resume Next
+    If Not oOutputStream Is Nothing Then oOutputStream.closeOutput()
+
+    SaveXmlDocument = CreateResult(, Array(sMessage))
+End Function
+
+</script:module>
