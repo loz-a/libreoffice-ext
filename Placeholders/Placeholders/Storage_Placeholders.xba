@@ -8,7 +8,7 @@
 '
 ' Public API:
 '   LoadConfiguration() - loads the user configuration into Result.Data
-'   SaveConfiguration(aTemplates()) - validates and safely saves the user configuration
+'   SaveConfiguration(aTemplates()) - safely saves the supplied configuration
 '   ImportConfiguration(sFilePath) - imports an XML file into Result.Data without saving
 '   ExportConfiguration(aTemplates(), sFilePath) - exports the supplied configuration
 '
@@ -21,6 +21,8 @@ Private Const CONFIG_FILE_NAME As String = "placeholders.xml"
 
 
 Public Function LoadConfiguration() As Result
+    On Error GoTo ErrHandler
+
     Dim sPath As String : sPath = GetConfigurationFilePath()
     Dim oSFA As Object : Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
 
@@ -31,6 +33,14 @@ Public Function LoadConfiguration() As Result
     End If
 
     LoadConfiguration = ReadConfigurationFile(sPath)
+    Exit Function
+
+ErrHandler:
+    Dim sMessage As String : sMessage = "Failed to load user configuration."
+    If Err.Number <> 0 Or Err.Description <> "" Then
+        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+    End If
+    LoadConfiguration = CreateResult(, Array(sMessage))
 End Function
 
 
@@ -317,6 +327,7 @@ End Sub
 
 Private Function WriteConfigurationSafely(ByVal oDocument As Object, ByVal sTargetPath As String) As Result
     Dim oSFA As Object
+    Dim bFileAccessReady As Boolean : bFileAccessReady = False
     Dim bOriginalMoved As Boolean : bOriginalMoved = False
     Dim bNewFileMoved As Boolean : bNewFileMoved = False
 
@@ -328,6 +339,7 @@ Private Function WriteConfigurationSafely(ByVal oDocument As Object, ByVal sTarg
     End If
 
     Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
+    bFileAccessReady = True
 
     Dim sTargetURL As String : sTargetURL = GetFileURL(sTargetPath)
     Dim sTempURL As String : sTempURL = sTargetURL &amp; ".tmp"
@@ -337,6 +349,7 @@ Private Function WriteConfigurationSafely(ByVal oDocument As Object, ByVal sTarg
 
     Dim rSaved As Result : rSaved = SaveXmlDocument(oDocument, sTempURL)
     If rSaved.HasErrors Then
+        If oSFA.exists(sTempURL) Then Call oSFA.kill(sTempURL)
         WriteConfigurationSafely = rSaved
         Exit Function
     End If
@@ -379,12 +392,11 @@ ErrHandler:
             Call oSFA.move(sBackupURL, sTargetURL)
         End If
     End If
-    If Not IsNull(oSFA) Then
+    If bFileAccessReady Then
         If oSFA.exists(sTempURL) Then Call oSFA.kill(sTempURL)
     End If
 
     WriteConfigurationSafely = CreateResult(, Array(sMessage))
 End Function
 
-&lt;/script:module&gt;
 </script:module>
