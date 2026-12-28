@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Storage_Json" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Basic-to-Python bridge for configuration JSON encoding and decoding.
+' The Python codec is packaged under Scripts/python/Placeholders.
+
+
+' Calls the Python JSON decoder and returns its escaped flat-field string in Result.Data.
+' The caller is responsible for converting the flat fields into the domain model.
+Public Function DecodeConfigurationJson(ByVal sJson As String) As Result
+    On Error GoTo ErrHandler
+
+    Dim vFields As Variant : vFields = InvokePythonJson("decode_config_to_fields", sJson)
+    If Not IsString(vFields) Then
+        DecodeConfigurationJson = CreateResult(, "Python JSON decoder returned an invalid result.")
+        Exit Function
+    End If
+
+    DecodeConfigurationJson = CreateResult(CStr(vFields))
+    Exit Function
+
+ErrHandler:
+    DecodeConfigurationJson = CreateResult(, "Failed to decode configuration JSON. [" & Err.Number & "] " & Err.Description)
+End Function
+
+
+' Calls the Python JSON encoder with an escaped flat-field string and returns JSON in Result.Data.
+' The caller must provide fields in the documented Version 1 order.
+Public Function EncodeConfigurationJson(ByVal sFields As String) As Result
+    On Error GoTo ErrHandler
+
+    Dim vJson As Variant : vJson = InvokePythonJson("encode_config_from_fields", sFields)
+    If Not IsString(vJson) Then
+        EncodeConfigurationJson = CreateResult(, "Python JSON encoder returned an invalid result.")
+        Exit Function
+    End If
+
+    EncodeConfigurationJson = CreateResult(CStr(vJson))
+    Exit Function
+
+ErrHandler:
+    EncodeConfigurationJson = CreateResult(, "Failed to encode configuration JSON. [" & Err.Number & "] " & Err.Description)
+End Function
+
+
+' Resolves and invokes one exported function from the extension's packaged Python codec.
+' Uses the installed package name dynamically because deploy.sh versions the OXT filename.
+Private Function InvokePythonJson(ByVal sFunction As String, ByVal sArgument As String) As Variant
+    Dim oFS As Object : Set oFS = CreateScriptService("FileSystem")
+    Dim sExtensionPath As String : sExtensionPath = oFS.ExtensionFolder("org.example.libreoffice.placeholders.basic")
+    Dim sPackageName As String : sPackageName = oFS.GetName(sExtensionPath)
+    Dim sMacro As String : sMacro = sPackageName & "|Placeholders|placeholder_json.py$" & sFunction
+
+    Dim oFactory As Object : Set oFactory = CreateUnoService("com.sun.star.script.provider.MasterScriptProviderFactory")
+    Dim oProvider As Object : Set oProvider = oFactory.createScriptProvider("")
+    Dim sURI As String : sURI = "vnd.sun.star.script:" & sMacro & "?language=Python&location=user:uno_packages"
+    Dim oScript As Object : Set oScript = oProvider.getScript(sURI)
+
+    InvokePythonJson = oScript.invoke(Array(sArgument), Array(), Array())
+End Function
+
+</script:module>
