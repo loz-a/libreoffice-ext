@@ -54,7 +54,7 @@ Private Function InvokePythonJson(ByVal sFunction As String, ByVal sArgument As 
 
     Dim oFactory As Object : Set oFactory = CreateUnoService("com.sun.star.script.provider.MasterScriptProviderFactory")
     Dim oProvider As Object : Set oProvider = oFactory.createScriptProvider("")
-    Dim sURI As String : sURI = "vnd.sun.star.script:" & sMacro & "?language=Python&location=user:uno_packages"
+    Dim sURI As String : sURI = "vnd.sun.star.script:" & sMacro & "?language=Python&amp;location=user:uno_packages"
     Dim oScript As Object : Set oScript = oProvider.getScript(sURI)
 
     InvokePythonJson = oScript.invoke(Array(sArgument), Array(), Array())
