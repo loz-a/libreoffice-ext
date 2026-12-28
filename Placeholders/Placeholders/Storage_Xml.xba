@@ -25,7 +25,7 @@ Public Function CreateXmlDocument() As Result
 
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to create XML document."
-    If Err.Number <> 0 Or Err.Description <> "" Then
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
         sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
     End If
 
@@ -93,7 +93,7 @@ Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
 
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to load XML document."
-    If Err.Number <> 0 Or Err.Description <> "" Then
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
         sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
     End If
 
@@ -142,7 +142,7 @@ Public Function SaveXmlDocument(ByVal oDocument As Object, ByVal sFilePath As St
 
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to save XML document."
-    If Err.Number <> 0 Or Err.Description <> "" Then
+    If Err.Number &lt;&gt; 0 Or Err.Description &lt;&gt; "" Then
         sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
     End If
 
