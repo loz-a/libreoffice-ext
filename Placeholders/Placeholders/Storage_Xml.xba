@@ -10,7 +10,7 @@
 '   LoadXmlDocument(sFilePath) - parses a UTF-8 XML file into Result.Data
 '   SaveXmlDocument(oDocument, sFilePath) - serializes a DOM document to a UTF-8 file
 '
-' File paths passed to this module are system paths, not file URLs.
+' Accept system paths and local file URLs.
 ' Callers are responsible for temporary-file creation and safe replacement.
 
 
@@ -47,7 +47,7 @@ Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
         Exit Function
     End If
 
-    Dim sFileURL As String : sFileURL = ConvertToURL(sFilePath)
+    Dim sFileURL As String : sFileURL = GetFileURL(sFilePath)
     Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
 
     If Not oSFA.exists(sFileURL) Then
@@ -123,7 +123,7 @@ Public Function SaveXmlDocument(ByVal oDocument As Object, ByVal sFilePath As St
         Exit Function
     End If
 
-    Dim sFileURL As String : sFileURL = ConvertToURL(sFilePath)
+    Dim sFileURL As String : sFileURL = GetFileURL(sFilePath)
     Set oSFA = CreateUnoService("com.sun.star.ucb.SimpleFileAccess")
     Set oOutputStream = oSFA.openFileWrite(sFileURL)
 
@@ -150,6 +150,15 @@ ErrHandler:
     If Not oOutputStream Is Nothing Then oOutputStream.closeOutput()
 
     SaveXmlDocument = CreateResult(, Array(sMessage))
+End Function
+
+
+Private Function GetFileURL(ByVal sFilePath As String) As String
+    If LCase(Left(sFilePath, 7)) = "file://" Then
+        GetFileURL = sFilePath
+    Else
+        GetFileURL = ConvertToURL(sFilePath)
+    End If
 End Function
 
 </script:module>
