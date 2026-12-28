@@ -78,7 +78,7 @@ def decode_config_to_fields(json_text):
 
     config = _require_object(config, "Configuration")
     version = config.get("Version")
-    if isinstance(version, bool) or version != _CONFIG_VERSION:
+    if isinstance(version, bool) or not isinstance(version, int) or version != _CONFIG_VERSION:
         raise ValueError("Unsupported configuration Version: {!r}".format(version))
 
     templates = config.get("Templates")
