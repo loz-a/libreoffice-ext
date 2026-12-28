@@ -68,7 +68,7 @@ Public Function LoadXmlDocument(ByVal sFilePath As String) As Result
     ' Version 1 configuration files do not require DTDs or entity declarations.
     ' Reject them before parsing so imported XML cannot resolve external entities.
     Dim sLowerXml As String : sLowerXml = LCase(sXml)
-    If InStr(sLowerXml, "<!doctype") > 0 Or InStr(sLowerXml, "<!entity") > 0 Then
+    If InStr(sLowerXml, "&lt;!doctype") > 0 Or InStr(sLowerXml, "&lt;!entity") > 0 Then
         LoadXmlDocument = CreateResult(, Array("XML document type and entity declarations are not allowed."))
         Exit Function
     End If
