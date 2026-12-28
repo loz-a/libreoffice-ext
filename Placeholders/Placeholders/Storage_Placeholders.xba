@@ -38,7 +38,7 @@ Public Function LoadConfiguration() As Result
 ErrHandler:
     Dim sMessage As String : sMessage = "Failed to load user configuration."
     If Err.Number <> 0 Or Err.Description <> "" Then
-        sMessage = sMessage & " [" & Err.Number & "] " & Err.Description
+        sMessage = sMessage &amp; " [" &amp; Err.Number &amp; "] " &amp; Err.Description
     End If
     LoadConfiguration = CreateResult(, Array(sMessage))
 End Function
