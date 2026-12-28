@@ -8,7 +8,6 @@
   <library:element library:name="UI_PlaceholderOptionsEditDialog"/>
   <library:element library:name="PlaceholderManager"/>
   <library:element library:name="Storage_Placeholders"/>
-  <library:element library:name="Storage_Json"/>
   <library:element library:name="Storage_Helpers"/>
   <library:element library:name="PlaceholderSearch"/>
 </library:library>
