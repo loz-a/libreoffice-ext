@@ -2,155 +2,162 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_PlaceholderOptionsMainDialog" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-Private Const LBL_TARGETS_NAME = "labelTargets"
-Private Const CTRL_LEFT_SIDEBAR_GRID_NAME = "gridTargets"
-Private Const LBL_MAPPINGS_NAME = "labelMappings"
-Private Const CTRL_PLACEHOLDERS_GRID_NAME = "grigPlaceholders"
-Private Const CTRL_BTN_MAPPING_ADD = "cmdAdd"
-Private Const CTRL_BTN_MAPPING_EDIT = "cmdEdit"
-Private Const CTRL_BTN_MAPPING_DELETE = "cmdDelete"
-Private Const CTRL_BTN_MAPPING_CLOSE = "cmdClose"
+Private Const LBL_TEMPLATES_NAME = "labelTemplates"
+Private Const CTRL_TEMPLATES_GRID_NAME = "gridTemplates"
+Private Const LBL_PLACEHOLDERS_NAME = "labelPlaceholders"
+Private Const CTRL_PLACEHOLDERS_GRID_NAME = "gridPlaceholders"
+Private Const CTRL_BTN_ADD = "cmdAdd"
+Private Const CTRL_BTN_EDIT = "cmdEdit"
+Private Const CTRL_BTN_DELETE = "cmdDelete"
+Private Const CTRL_BTN_CLOSE = "cmdClose"
 
-Private IsRefreshing As Boolean
-Private mMainDlg As Object
-Private mCurrentTarget As String
-Private mTargetItems() As String
+Private mIsRefreshing As Boolean
+Private mMainDialog As Object
+Private mCurrentTemplate As String
+Private mTemplateItems() As String
 
 
 Public Sub BuildMainDialog()
-    Dim MainDlgModel As Object : MainDlgModel = CreateMainDialogModel()
+    Dim oDialogModel As Object : oDialogModel = CreateMainDialogModel()
 
-    Call AddControl(MainDlgModel, LBL_TARGETS_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 6, 5, 112, 12, "Target documents")
-    Call AddControl(MainDlgModel, LBL_MAPPINGS_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 128, 5, 250, 12, "Placeholders")
-    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_ADD, "com.sun.star.awt.UnoControlButtonModel", 128, 201, 52, 18, "Add")
-    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_EDIT, "com.sun.star.awt.UnoControlButtonModel", 184, 201, 52, 18, "Edit")
-    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_DELETE, "com.sun.star.awt.UnoControlButtonModel", 240, 201, 58, 18, "Delete")
-    Call AddControl(MainDlgModel, CTRL_BTN_MAPPING_CLOSE, "com.sun.star.awt.UnoControlButtonModel", 320, 201, 58, 18, "Close")
+    Call AddControl(oDialogModel, LBL_TEMPLATES_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 6, 5, 112, 12, "Templates")
+    Call AddControl(oDialogModel, LBL_PLACEHOLDERS_NAME, "com.sun.star.awt.UnoControlFixedTextModel", 128, 5, 250, 12, "Placeholders")
+    Call AddControl(oDialogModel, CTRL_BTN_ADD, "com.sun.star.awt.UnoControlButtonModel", 128, 201, 52, 18, "Add")
+    Call AddControl(oDialogModel, CTRL_BTN_EDIT, "com.sun.star.awt.UnoControlButtonModel", 184, 201, 52, 18, "Edit")
+    Call AddControl(oDialogModel, CTRL_BTN_DELETE, "com.sun.star.awt.UnoControlButtonModel", 240, 201, 58, 18, "Delete")
+    Call AddControl(oDialogModel, CTRL_BTN_CLOSE, "com.sun.star.awt.UnoControlButtonModel", 320, 201, 58, 18, "Close")
 
-    Dim LeftSideBarGridModel As Object : LeftSideBarGridModel = CreateLeftSideBarModel(MainDlgModel)
-    MainDlgModel.insertByName(CTRL_LEFT_SIDEBAR_GRID_NAME, LeftSideBarGridModel)
+    Dim oTemplatesGridModel As Object : oTemplatesGridModel = CreateTemplatesGridModel(oDialogModel)
+    oDialogModel.insertByName(CTRL_TEMPLATES_GRID_NAME, oTemplatesGridModel)
 
-    Dim MappingsGridModel As Object : MappingsGridModel = CreateMappingsGridModel(MainDlgModel)
-    MainDlgModel.insertByName(CTRL_PLACEHOLDERS_GRID_NAME, MappingsGridModel)
+    Dim oPlaceholdersGridModel As Object : oPlaceholdersGridModel = CreatePlaceholdersGridModel(oDialogModel)
+    oDialogModel.insertByName(CTRL_PLACEHOLDERS_GRID_NAME, oPlaceholdersGridModel)
 
-    mCurrentTarget = ""
-    ReDim mTargetItems(0 To -1)
+    mCurrentTemplate = ""
+    ReDim mTemplateItems(0 To -1)
 
-    mMainDlg = CreateUnoService("com.sun.star.awt.UnoControlDialog")
-    mMainDlg.setModel(MainDlgModel)
+    mMainDialog = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    mMainDialog.setModel(oDialogModel)
 
-    Dim Toolkit As Object : Toolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
-    mMainDlg.createPeer(Toolkit, Null)
+    Dim oToolkit As Object : oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    mMainDialog.createPeer(oToolkit, Null)
 
-    mMainDlg.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME) _
+    mMainDialog.getControl(CTRL_TEMPLATES_GRID_NAME) _
         .addSelectionListener(CreateUnoListener("loz_PH_Main_", "com.sun.star.awt.grid.XGridSelectionListener"))
 
-    mMainDlg.getControl(CTRL_BTN_MAPPING_ADD) _
+    mMainDialog.getControl(CTRL_BTN_ADD) _
         .addActionListener(CreateUnoListener("loz_PH_Main_", "com.sun.star.awt.XActionListener"))
 
-    mMainDlg.getControl(CTRL_BTN_MAPPING_EDIT) _
+    mMainDialog.getControl(CTRL_BTN_EDIT) _
         .addActionListener(CreateUnoListener("loz_PH_Main_", "com.sun.star.awt.XActionListener"))
 
-    mMainDlg.getControl(CTRL_BTN_MAPPING_DELETE) _
+    mMainDialog.getControl(CTRL_BTN_DELETE) _
         .addActionListener(CreateUnoListener("loz_PH_Main_", "com.sun.star.awt.XActionListener"))
 
-    mMainDlg.getControl(CTRL_BTN_MAPPING_CLOSE) _
+    mMainDialog.getControl(CTRL_BTN_CLOSE) _
         .addActionListener(CreateUnoListener("loz_PH_Main_", "com.sun.star.awt.XActionListener"))
 
-    Call RefreshTargetList()
-    Call RefreshGrid()
+    Call RefreshTemplateList()
+    Call RefreshPlaceholderGrid()
 
-    mMainDlg.Execute()
-    mMainDlg.dispose()
-    Set mMainDlg = Nothing
+    mMainDialog.Execute()
+    mMainDialog.dispose()
+    Set mMainDialog = Nothing
 End Sub
 
 
-Public Sub RefreshTargetList()
-    Dim rFetchedResult as Result : rFetchedResult = FetchStoredPlaceholders()
-
-    If rFetchedResult.hasErrors Then
-        
+Public Sub RefreshTemplateList()
+    Dim rConfigurations As Result : rConfigurations = FetchConfigurations()
+    If rConfigurations.HasErrors Then
+        Call ShowErrors(rConfigurations)
+        Exit Sub
     End If
 
-    Dim aItems() As Placeholder
-
-    aItems = FetchStoredPlaceholders()
-
-    If Not TryFetchMainPlaceholders(aItems) Then Exit Sub
-
-    Dim oGrid As Object : oGrid = mMainDlg.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME)
-    Dim oData As Object : oData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
-    Dim aTargets() As String : ReDim aTargets(0 To -1)
-    Dim i As Long, n As Long : n = 0
+    Dim aConfigurations() As TemplateConfig : aConfigurations = rConfigurations.Data
+    Dim oGrid As Object : oGrid = mMainDialog.getControl(CTRL_TEMPLATES_GRID_NAME)
+    Dim oGridData As Object : oGridData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+    Dim aTemplates() As String : ReDim aTemplates(0 To -1)
+    Dim nCount As Long : nCount = 0
+    Dim i As Long
 
     On Error Resume Next
     oGrid.deselectAllRows()
     On Error GoTo 0
 
-    For i = LBound(aItems) To UBound(aItems)
-        If Not TargetExists(aTargets, n, aItems(i).TargetDoc) Then
-            ReDim Preserve aTargets(0 To n)
-            aTargets(n) = aItems(i).TargetDoc
-            oData.addRow("", Array(GetDocumentDisplayName(aTargets(n))))
-            oData.updateRowToolTip(n, aTargets(n))
-            n = n + 1
-        End If
-    Next i
-
-    If n > 0 Then
-        ReDim mTargetItems(0 To n - 1)
-        For i = 0 To n - 1
-            mTargetItems(i) = aTargets(i)
+    If HasArrayItems(aConfigurations) Then
+        For i = LBound(aConfigurations) To UBound(aConfigurations)
+            If Not TemplateExists(aTemplates, nCount, aConfigurations(i).Template) Then
+                ReDim Preserve aTemplates(0 To nCount)
+                aTemplates(nCount) = aConfigurations(i).Template
+                oGridData.addRow("", Array(GetDocumentDisplayName(aTemplates(nCount))))
+                oGridData.updateRowToolTip(nCount, aTemplates(nCount))
+                nCount = nCount + 1
+            End If
         Next i
-    Else
-        ReDim mTargetItems(0 To -1)
     End If
 
-    oGrid.Model.GridDataModel = oData
+    If nCount > 0 Then
+        ReDim mTemplateItems(0 To nCount - 1)
+        For i = 0 To nCount - 1
+            mTemplateItems(i) = aTemplates(i)
+        Next i
+    Else
+        ReDim mTemplateItems(0 To -1)
+    End If
 
-    If n > 0 Then
-        If Not TargetExists(mTargetItems, n, mCurrentTarget) Then
-            mCurrentTarget = mTargetItems(0)
+    oGrid.Model.GridDataModel = oGridData
+
+    If nCount > 0 Then
+        If Not TemplateExists(mTemplateItems, nCount, mCurrentTemplate) Then
+            mCurrentTemplate = mTemplateItems(0)
         End If
 
-        For i = 0 To n - 1
-            If mTargetItems(i) = mCurrentTarget Then
-                IsRefreshing = True
+        For i = 0 To nCount - 1
+            If mTemplateItems(i) = mCurrentTemplate Then
+                mIsRefreshing = True
                 oGrid.selectRow(i)
-                IsRefreshing = False
+                mIsRefreshing = False
                 Exit For
             End If
         Next i
     Else
-        mCurrentTarget = ""
+        mCurrentTemplate = ""
     End If
 End Sub
 
 
-Public Sub RefreshGrid()
-    Dim aItems() As Placeholder
-    If Not TryFetchMainPlaceholders(aItems) Then Exit Sub
+Public Sub RefreshPlaceholderGrid()
+    Dim oGrid As Object : oGrid = mMainDialog.getControl(CTRL_PLACEHOLDERS_GRID_NAME)
+    Dim oGridData As Object : oGridData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
 
-    Dim oGrid As Object : oGrid = mMainDlg.getControl(CTRL_PLACEHOLDERS_GRID_NAME)
+    If mCurrentTemplate = "" Then
+        oGrid.Model.GridDataModel = oGridData
+        Exit Sub
+    End If
 
-    On Error Resume Next
-    oGrid.deselectAllRows()
-    On Error GoTo 0
+    Dim rTemplate As Result : rTemplate = FetchTemplateConfig(mCurrentTemplate)
+    If rTemplate.HasErrors Then
+        Call ShowErrors(rTemplate)
+        oGrid.Model.GridDataModel = oGridData
+        Exit Sub
+    End If
 
-    Dim NewGridModel As Object : NewGridModel = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
-    Dim nRow As Long : nRow = 0
-    Dim i As Long
+    Dim oConfiguration As TemplateConfig : oConfiguration = rTemplate.Data
+    If HasArrayItems(oConfiguration.Placeholders) Then
+        Dim i As Long, nRow As Long : nRow = 0
 
-    For i = LBound(aItems) To UBound(aItems)
-        If aItems(i).TargetDoc = mCurrentTarget Then
-            NewGridModel.addRow("", Array(aItems(i).Name, GetDocumentDisplayName(aItems(i).SourceDoc), aItems(i).SourceRange))
-            NewGridModel.updateCellToolTip(1, nRow, aItems(i).SourceDoc)
+        For i = LBound(oConfiguration.Placeholders) To UBound(oConfiguration.Placeholders)
+            oGridData.addRow("", Array( _
+                oConfiguration.Placeholders(i).Name, _
+                oConfiguration.Placeholders(i).ValueColumn, _
+                GetDocumentDisplayName(oConfiguration.Placeholders(i).SrcPath), _
+                oConfiguration.Placeholders(i).SrcRange))
+            oGridData.updateCellToolTip(2, nRow, oConfiguration.Placeholders(i).SrcPath)
             nRow = nRow + 1
-        End If
-    Next i
+        Next i
+    End If
 
-    oGrid.Model.GridDataModel = NewGridModel
+    oGrid.Model.GridDataModel = oGridData
     Dim oPeer As Object : oPeer = oGrid.getPeer()
     If Not IsNull(oPeer) Then oPeer.invalidate(0)
 End Sub
@@ -160,47 +167,54 @@ Public Sub loz_PH_Main_actionPerformed(oEvent As Object)
     Dim oSelected As Placeholder
 
     Select Case oEvent.Source.Model.Name
-        Case CTRL_BTN_MAPPING_ADD
-            Call OpenPlaceholderEditDialog(False, CreatePlaceholder("", mCurrentTarget, "", ""), mCurrentTarget)
-            Call RefreshTargetList()
-            Call RefreshGrid()
-        Case CTRL_BTN_MAPPING_EDIT
+        Case CTRL_BTN_ADD
+            If mCurrentTemplate = "" Then
+                MsgBox "Select a template first.", 48, "Placeholders"
+                Exit Sub
+            End If
+            Call OpenPlaceholderEditDialog(False, CreatePlaceholder("", "", "", ""), mCurrentTemplate)
+            Call RefreshTemplateList()
+            Call RefreshPlaceholderGrid()
+
+        Case CTRL_BTN_EDIT
             If Not GetSelectedPlaceholder(oSelected) Then
                 MsgBox "Select a placeholder row in the table first.", 48, "Placeholders"
                 Exit Sub
             End If
-            Call OpenPlaceholderEditDialog(True, oSelected, mCurrentTarget)
-            Call RefreshTargetList()
-            Call RefreshGrid()
-        Case CTRL_BTN_MAPPING_DELETE
-            Call DeleteSelected()
-        Case CTRL_BTN_MAPPING_CLOSE
-            If Not IsNull(mMainDlg) Then mMainDlg.endExecute()
+            Call OpenPlaceholderEditDialog(True, oSelected, mCurrentTemplate)
+            Call RefreshTemplateList()
+            Call RefreshPlaceholderGrid()
+
+        Case CTRL_BTN_DELETE
+            Call DeleteSelectedPlaceholder()
+
+        Case CTRL_BTN_CLOSE
+            If Not IsNull(mMainDialog) Then mMainDialog.endExecute()
     End Select
 End Sub
 
 
 Public Sub loz_PH_Main_selectionChanged(oEvent As Object)
-    If IsRefreshing Then Exit Sub
+    If mIsRefreshing Then Exit Sub
 
-    Dim LeftSidebarGrid As Object : LeftSidebarGrid = mMainDlg.getControl(CTRL_LEFT_SIDEBAR_GRID_NAME)
+    Dim oGrid As Object : oGrid = mMainDialog.getControl(CTRL_TEMPLATES_GRID_NAME)
 
     On Error GoTo NoSelection
 
-    Dim aSelected As Variant : aSelected = LeftSidebarGrid.getSelectedRows()
-    If UBound(aSelected) &lt; 0 Then Exit Sub
+    Dim aSelected As Variant : aSelected = oGrid.getSelectedRows()
+    If UBound(aSelected) < 0 Then Exit Sub
 
-    Dim SelectedItemIdx As Long : SelectedItemIdx = CLng(aSelected(0))
-    If SelectedItemIdx &lt; 0 Or SelectedItemIdx > UBound(mTargetItems) Then Exit Sub
+    Dim nSelectedIndex As Long : nSelectedIndex = CLng(aSelected(0))
+    If nSelectedIndex < 0 Or nSelectedIndex > UBound(mTemplateItems) Then Exit Sub
 
-    IsRefreshing = True
-    mCurrentTarget = mTargetItems(SelectedItemIdx)
-    Call RefreshGrid()
-    IsRefreshing = False
+    mIsRefreshing = True
+    mCurrentTemplate = mTemplateItems(nSelectedIndex)
+    Call RefreshPlaceholderGrid()
+    mIsRefreshing = False
     Exit Sub
 
 NoSelection:
-    IsRefreshing = False
+    mIsRefreshing = False
 End Sub
 
 
@@ -209,23 +223,23 @@ End Sub
 
 
 Private Function CreateMainDialogModel() As Object
-    Dim oDlgModel As Object : oDlgModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    Dim oDialogModel As Object : oDialogModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
 
-    With oDlgModel
+    With oDialogModel
         .Width = 390
         .Height = 230
         .Title = "Placeholders"
     End With
 
-    CreateMainDialogModel = oDlgModel
+    CreateMainDialogModel = oDialogModel
 End Function
 
 
-Private Function CreateLeftSideBarModel(DialogModel As Object) As Object
-    Dim GridModel As Object : GridModel = DialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+Private Function CreateTemplatesGridModel(oDialogModel As Object) As Object
+    Dim oGridModel As Object : oGridModel = oDialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
 
-    With GridModel
-        .Name = CTRL_LEFT_SIDEBAR_GRID_NAME
+    With oGridModel
+        .Name = CTRL_TEMPLATES_GRID_NAME
         .PositionX = 6
         .PositionY = 19
         .Width = 112
@@ -235,16 +249,16 @@ Private Function CreateLeftSideBarModel(DialogModel As Object) As Object
         .SelectionModel = 1
     End With
 
-    Call AddGridColumn(GridModel, "Target Document", 108)
+    Call AddGridColumn(oGridModel, "Template", 108)
 
-    CreateLeftSideBarModel = GridModel
+    CreateTemplatesGridModel = oGridModel
 End Function
 
 
-Private Function CreateMappingsGridModel(DialogModel As Object) As Object
-    Dim GridModel As Object : GridModel = DialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+Private Function CreatePlaceholdersGridModel(oDialogModel As Object) As Object
+    Dim oGridModel As Object : oGridModel = oDialogModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
 
-    With GridModel
+    With oGridModel
         .Name = CTRL_PLACEHOLDERS_GRID_NAME
         .PositionX = 128
         .PositionY = 19
@@ -254,59 +268,59 @@ Private Function CreateMappingsGridModel(DialogModel As Object) As Object
         .SelectionModel = 1
     End With
 
-    Call AddGridColumn(GridModel, "Name", 78)
-    Call AddGridColumn(GridModel, "Source Document", 100)
-    Call AddGridColumn(GridModel, "Source Range", 72)
+    Call AddGridColumn(oGridModel, "Name", 52)
+    Call AddGridColumn(oGridModel, "ValueColumn", 64)
+    Call AddGridColumn(oGridModel, "Src", 76)
+    Call AddGridColumn(oGridModel, "Range", 50)
 
-    CreateMappingsGridModel = GridModel
+    CreatePlaceholdersGridModel = oGridModel
 End Function
 
 
-Private Function TargetExists(ByRef aValues() As String, ByVal nCount As Long, ByVal sValue As String) As Boolean
-    Dim k As Long
-    For k = 0 To nCount - 1
-        If aValues(k) = sValue Then
-            TargetExists = True
+Private Function TemplateExists(ByRef aTemplates() As String, ByVal nCount As Long, ByVal sTemplate As String) As Boolean
+    Dim i As Long
+
+    For i = 0 To nCount - 1
+        If aTemplates(i) = sTemplate Then
+            TemplateExists = True
             Exit Function
         End If
-    Next k
-    TargetExists = False
+    Next i
+
+    TemplateExists = False
 End Function
 
 
-Private Function GetSelectedPlaceholder(ByRef rItem As Placeholder) As Boolean
+Private Function GetSelectedPlaceholder(ByRef rPlaceholder As Placeholder) As Boolean
     GetSelectedPlaceholder = False
-    If mCurrentTarget = "" Then Exit Function
+    If mCurrentTemplate = "" Then Exit Function
 
-    Dim aItems() As Placeholder
-    If Not TryFetchMainPlaceholders(aItems) Then Exit Function
+    Dim rTemplate As Result : rTemplate = FetchTemplateConfig(mCurrentTemplate)
+    If rTemplate.HasErrors Then
+        Call ShowErrors(rTemplate)
+        Exit Function
+    End If
 
-    Dim oGrid As Object : oGrid = mMainDlg.getControl(CTRL_PLACEHOLDERS_GRID_NAME)
+    Dim oConfiguration As TemplateConfig : oConfiguration = rTemplate.Data
+    If Not HasArrayItems(oConfiguration.Placeholders) Then Exit Function
+
+    Dim oGrid As Object : oGrid = mMainDialog.getControl(CTRL_PLACEHOLDERS_GRID_NAME)
 
     On Error GoTo NoSelection
     Dim aSelected As Variant : aSelected = oGrid.getSelectedRows()
-    If UBound(aSelected) &lt; 0 Then Exit Function
+    If UBound(aSelected) < 0 Then Exit Function
 
-    Dim nRow As Long : nRow = CLng(aSelected(0))
-    If nRow &lt; 0 Then Exit Function
+    Dim nSelectedRow As Long : nSelectedRow = CLng(aSelected(0))
+    If nSelectedRow < 0 Or nSelectedRow > UBound(oConfiguration.Placeholders) - LBound(oConfiguration.Placeholders) Then Exit Function
 
-    Dim i As Long, n As Long : n = 0
-    For i = LBound(aItems) To UBound(aItems)
-        If aItems(i).TargetDoc = mCurrentTarget Then
-            If n = nRow Then
-                rItem = aItems(i)
-                GetSelectedPlaceholder = True
-                Exit Function
-            End If
-            n = n + 1
-        End If
-    Next i
+    rPlaceholder = oConfiguration.Placeholders(LBound(oConfiguration.Placeholders) + nSelectedRow)
+    GetSelectedPlaceholder = True
 
 NoSelection:
 End Function
 
 
-Private Sub DeleteSelected()
+Private Sub DeleteSelectedPlaceholder()
     Dim oSelected As Placeholder
     If Not GetSelectedPlaceholder(oSelected) Then
         MsgBox "Select a valid placeholder row in the table first.", 48, "Placeholders"
@@ -316,15 +330,17 @@ Private Sub DeleteSelected()
     If MsgBox("Delete {" &amp; oSelected.Name &amp; "}?", 36, "Confirm deletion") &lt;&gt; 6 Then Exit Sub
 
     On Error Resume Next
-    mMainDlg.getControl(CTRL_PLACEHOLDERS_GRID_NAME).deselectAllRows()
+    mMainDialog.getControl(CTRL_PLACEHOLDERS_GRID_NAME).deselectAllRows()
     On Error GoTo 0
 
-    Dim oDeleteResult As Result
-    Call DeletePlaceholder(oSelected.TargetDoc, oSelected.Name, oDeleteResult)
-    If Not ShowResultErrors(oDeleteResult) Then
-        Call RefreshTargetList()
-        Call RefreshGrid()
+    Dim rDelete As Result : rDelete = DeletePlaceholder(mCurrentTemplate, oSelected.Name)
+    If rDelete.HasErrors Then
+        Call ShowErrors(rDelete)
+        Exit Sub
     End If
+
+    Call RefreshTemplateList()
+    Call RefreshPlaceholderGrid()
 End Sub
 
 </script:module>
