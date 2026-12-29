@@ -93,7 +93,7 @@ Private Sub BrowseSourceDocument()
     If nResult = 1 Then
         aFiles = oPicker.getFiles()
         If UBound(aFiles) >= 0 Then
-            mEditDlg.getControl("txtSrcPath").Text = ConvertFromURL(aFiles(0))
+            mEditDlg.getControl("txtSrcPath").Text = aFiles(0)
         End If
     End If
 
