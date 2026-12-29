@@ -165,11 +165,16 @@ The structure may be extended while preserving versioning.
 
 ### 4.3. Editing and Saving
 
-- Changes are accumulated in a working copy.
-- `Save` validates required fields and uniqueness.
-- `Cancel` discards unsaved changes.
-- Save through a temporary file followed by an atomic replacement, if possible.
-- If saving fails, the previous configuration file must remain intact.
+- Configuration changes are persisted immediately when the user clicks `Save` in any configuration dialog.
+- Before persistence, validate the submitted data, including required fields and uniqueness constraints.
+- Do not maintain a working copy or accumulate pending configuration changes in memory or in a separate temporary data store.
+- `Cancel` closes the current dialog and discards only the changes that have not yet been saved from that dialog. It does not undo changes persisted by earlier operations.
+- Add and Edit operations persist their changes immediately after successful validation.
+- Delete and Duplicate operations persist their changes immediately after confirmation or successful validation, as applicable.
+- Import validates the complete imported configuration and, if valid, immediately replaces the current configuration. If validation or persistence fails, retain the existing configuration.
+- Export creates an external XML file and does not modify the current configuration.
+- Persist changes through a temporary file followed by replacement of the existing file, using an atomic replacement when supported.
+- If persistence fails, the previous configuration file must remain intact.
 
 ### 4.4. Configuration Manager
 

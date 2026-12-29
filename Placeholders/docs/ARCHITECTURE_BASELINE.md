@@ -382,18 +382,26 @@ The configuration manager must enforce:
 - Missing source or template files do not cause configuration entries to be deleted or prevent editing.
 - Existing configurations must remain available if a save operation fails.
 
-### 7.3. Working Copy
+### 7.3. Immediate Configuration Persistence
 
-Configuration editing uses a working copy.
+Configuration editing does not use a working copy or a separate buffer for pending changes.
 
-The workflow is:
+The workflow for each configuration dialog is:
 
-1. Load the current configuration.
-2. Create a working copy.
-3. Apply user changes to the working copy.
-4. Validate the working copy.
-5. Save only after successful validation.
-6. Discard the working copy when the user cancels.
+1. Load the current configuration when needed to display or edit it.
+2. Collect changes in the active dialog controls only.
+3. When the user clicks `Save`, validate the submitted data, including required fields and uniqueness constraints.
+4. Persist the validated change immediately through the Configuration Manager and Storage layer.
+5. Report success only after persistence succeeds.
+
+Additional operation rules:
+
+- Add and Edit persist immediately after successful validation.
+- Delete and Duplicate persist immediately after confirmation or successful validation, as applicable.
+- Import validates the complete imported configuration and immediately replaces the current configuration only when validation succeeds.
+- Export creates an external XML file and does not modify the current configuration.
+- `Cancel` discards only unsaved changes in the active dialog. It does not roll back previously persisted operations.
+- No pending configuration changes are accumulated in memory or in a separate temporary data store.
 
 ### 7.4. Storage API
 
@@ -804,12 +812,14 @@ Implement:
 - placeholder editing;
 - duplicate and delete operations;
 - validation feedback;
-- working-copy behavior.
+- immediate persistence for each configuration-changing operation.
 
 Verification:
 
-- add, edit, duplicate, and delete;
-- save and cancel;
+- add, edit, duplicate, and delete with immediate persistence;
+- validation failures and persistence failures;
+- cancel discarding only unsaved changes in the active dialog;
+- import replacement and export without modifying current configuration;
 - missing-file warnings;
 - uniqueness constraints.
 
@@ -946,7 +956,7 @@ The architecture is considered implemented when:
 - the module structure reflects the responsibilities defined in this document;
 - UI, orchestration, business logic, and infrastructure are separated;
 - configuration is stored and exchanged using the defined XML format;
-- configuration validation and working-copy behavior are implemented;
+- configuration validation and immediate persistence are implemented without a working-copy mechanism;
 - snapshot creation reads all required values from the same Calc row;
 - source document lifecycle rules are respected;
 - record matching follows the specified zero/one/multiple-match behavior;
