@@ -202,10 +202,10 @@ Public Sub loz_PH_Main_selectionChanged(oEvent As Object)
     On Error GoTo NoSelection
 
     Dim aSelected As Variant : aSelected = oGrid.getSelectedRows()
-    If UBound(aSelected) < 0 Then Exit Sub
+    If UBound(aSelected) &lt; 0 Then Exit Sub
 
     Dim nSelectedIndex As Long : nSelectedIndex = CLng(aSelected(0))
-    If nSelectedIndex < 0 Or nSelectedIndex > UBound(mTemplateItems) Then Exit Sub
+    If nSelectedIndex &lt; 0 Or nSelectedIndex > UBound(mTemplateItems) Then Exit Sub
 
     mIsRefreshing = True
     mCurrentTemplate = mTemplateItems(nSelectedIndex)
@@ -308,10 +308,10 @@ Private Function GetSelectedPlaceholder(ByRef rPlaceholder As Placeholder) As Bo
 
     On Error GoTo NoSelection
     Dim aSelected As Variant : aSelected = oGrid.getSelectedRows()
-    If UBound(aSelected) < 0 Then Exit Function
+    If UBound(aSelected) &lt; 0 Then Exit Function
 
     Dim nSelectedRow As Long : nSelectedRow = CLng(aSelected(0))
-    If nSelectedRow < 0 Or nSelectedRow > UBound(oConfiguration.Placeholders) - LBound(oConfiguration.Placeholders) Then Exit Function
+    If nSelectedRow &lt; 0 Or nSelectedRow > UBound(oConfiguration.Placeholders) - LBound(oConfiguration.Placeholders) Then Exit Function
 
     rPlaceholder = oConfiguration.Placeholders(LBound(oConfiguration.Placeholders) + nSelectedRow)
     GetSelectedPlaceholder = True
