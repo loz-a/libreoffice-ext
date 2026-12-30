@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_Placeholder" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+Private mDialog As Object
+Private mEditingRecord As Placeholder
+Private mIsEditing As Boolean
+Private mTemplate As String
+
+
+Public Sub OpenPlaceholderDialog(ByVal bIsEditing As Boolean, ByRef rPlaceholder As Placeholder, ByVal sTemplate As String)
+    mIsEditing = bIsEditing
+    mEditingRecord = rPlaceholder
+    mTemplate = sTemplate
+
+    Call BuildPlaceholderDialog()
+
+    If bIsEditing Then
+        mDialog.getControl("txtName").Text = rPlaceholder.Name
+        mDialog.getControl("txtValueColumn").Text = rPlaceholder.ValueColumn
+        mDialog.getControl("txtSrcPath").Text = rPlaceholder.SrcPath
+        mDialog.getControl("txtSrcRange").Text = rPlaceholder.SrcRange
+        mDialog.getControl("txtName").Model.Enabled = False
+    End If
+
+    mDialog.Execute()
+    mDialog.dispose()
+    Set mDialog = Nothing
+End Sub
+
+
+Private Sub BuildPlaceholderDialog()
+    Dim oModel As Object : oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 300
+    oModel.Height = 164
+    oModel.Title = IIf(mIsEditing, "Edit placeholder", "Add placeholder")
+
+    Call AddControl(oModel, "lblName", "com.sun.star.awt.UnoControlFixedTextModel", 8, 7, 90, 12, "Name")
+    Call AddControl(oModel, "txtName", "com.sun.star.awt.UnoControlEditModel", 8, 20, 284, 14, "")
+    Call AddControl(oModel, "lblValueColumn", "com.sun.star.awt.UnoControlFixedTextModel", 8, 39, 180, 12, "ValueColumn")
+    Call AddControl(oModel, "txtValueColumn", "com.sun.star.awt.UnoControlEditModel", 8, 52, 284, 14, "")
+    Call AddControl(oModel, "lblSrcPath", "com.sun.star.awt.UnoControlFixedTextModel", 8, 70, 180, 12, "Source document")
+    Call AddControl(oModel, "txtSrcPath", "com.sun.star.awt.UnoControlEditModel", 8, 83, 240, 14, "")
+    Call AddControl(oModel, "cmdBrowseSource", "com.sun.star.awt.UnoControlButtonModel", 252, 83, 40, 14, "...")
+    Call AddControl(oModel, "lblSrcRange", "com.sun.star.awt.UnoControlFixedTextModel", 8, 101, 180, 12, "Source range")
+    Call AddControl(oModel, "txtSrcRange", "com.sun.star.awt.UnoControlEditModel", 8, 114, 284, 14, "")
+    Call AddControl(oModel, "cmdSave", "com.sun.star.awt.UnoControlButtonModel", 180, 139, 52, 17, "Save")
+    Call AddControl(oModel, "cmdCancel", "com.sun.star.awt.UnoControlButtonModel", 240, 139, 52, 17, "Cancel")
+
+    mDialog = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    mDialog.setModel(oModel)
+    Dim oToolkit As Object : oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    mDialog.createPeer(oToolkit, Null)
+
+    mDialog.getControl("cmdBrowseSource").addActionListener(CreateUnoListener("loz_PH_Placeholder_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl("cmdSave").addActionListener(CreateUnoListener("loz_PH_Placeholder_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl("cmdCancel").addActionListener(CreateUnoListener("loz_PH_Placeholder_", "com.sun.star.awt.XActionListener"))
+End Sub
+
+
+Public Sub loz_PH_Placeholder_actionPerformed(oEvent As Object)
+    Select Case oEvent.Source.Model.Name
+        Case "cmdSave"
+            Call SavePlaceholderDialog()
+        Case "cmdCancel"
+            If Not IsNull(mDialog) Then mDialog.endExecute()
+        Case "cmdBrowseSource"
+            Call BrowseSourceDocument()
+    End Select
+End Sub
+
+
+Public Sub loz_PH_Placeholder_disposing(oEvent As Object)
+End Sub
+
+
+Private Sub BrowseSourceDocument()
+    Dim oPicker As Object : oPicker = CreateUnoService("com.sun.star.ui.dialogs.FilePicker")
+    Dim aArgs(0) As Variant
+    aArgs(0) = com.sun.star.ui.dialogs.TemplateDescription.FILEOPEN_SIMPLE
+    oPicker.initialize(aArgs())
+    oPicker.appendFilter("Calc documents", "*.ods;*.ots;*.xlsx")
+    oPicker.setCurrentFilter("Calc documents")
+
+    If oPicker.execute() = 1 Then
+        Dim aFiles As Variant : aFiles = oPicker.getFiles()
+        If HasArrayItems(aFiles) Then mDialog.getControl("txtSrcPath").Text = aFiles(0)
+    End If
+    oPicker.dispose()
+End Sub
+
+
+Private Sub SavePlaceholderDialog()
+    Dim sName As String : sName = Trim(mDialog.getControl("txtName").Text)
+    Dim sValueColumn As String : sValueColumn = Trim(mDialog.getControl("txtValueColumn").Text)
+    Dim sSrcPath As String : sSrcPath = Trim(mDialog.getControl("txtSrcPath").Text)
+    Dim sSrcRange As String : sSrcRange = Trim(mDialog.getControl("txtSrcRange").Text)
+
+    If mIsEditing Then sName = mEditingRecord.Name
+    Dim rPlaceholder As Placeholder : rPlaceholder = CreatePlaceholder(sName, sValueColumn, sSrcPath, sSrcRange)
+
+    Dim rAction As Result
+    If mIsEditing Then
+        rAction = PlaceholderManager.EditPlaceholder(mTemplate, mEditingRecord.Name, rPlaceholder)
+    Else
+        rAction = PlaceholderManager.AddPlaceholder(mTemplate, rPlaceholder)
+    End If
+
+    If rAction.HasErrors Then
+        Call ShowErrors(rAction)
+        Exit Sub
+    End If
+
+    mDialog.endExecute()
+End Sub
+
+</script:module>
