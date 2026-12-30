@@ -2,54 +2,68 @@
 <!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
 <script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderManager" script:language="StarBasic" script:moduleType="normal">Option Explicit
 
-' Manages placeholder entities inside TemplateConfig records.
-' Business validation and uniqueness rules belong to this module; persistence is delegated
-' to Storage_Placeholders through LoadConfiguration and SaveConfiguration.
+' Manages placeholders belonging to an existing TemplateConfig.
+' Template creation and template-level validation belong to TemplateManager.
+' Every successful mutation is persisted immediately through Storage_Placeholders.
 '
 ' Public API:
-'   FetchConfigurations() - returns the complete TemplateConfig() collection
-'   FetchTemplateConfig(sTemplate) - returns one TemplateConfig in Result.Data
-'   AddPlaceholder(sTemplate, sName, sValueColumn, sSrcPath, sSrcRange)
-'   EditPlaceholder(sTemplate, sName, sValueColumn, sSrcPath, sSrcRange)
+'   FetchPlaceholders(sTemplate)
+'   FetchPlaceholder(sTemplate, sName)
+'   AddPlaceholder(sTemplate, rPlaceholder)
+'   EditPlaceholder(sTemplate, sOriginalName, rPlaceholder)
 '   DeletePlaceholder(sTemplate, sName)
+'   ValidatePlaceholder(rPlaceholder, aExistingPlaceholders, sOriginalName)
+'   ValidatePlaceholders(aPlaceholders)
+'   DuplicatePlaceholder(sTemplate, sName)
 
 
-Public Function FetchConfigurations() As Result
-    FetchConfigurations = LoadConfiguration()
-End Function
-
-
-Public Function FetchTemplateConfig(ByVal sTemplate As String) As Result
+Public Function FetchPlaceholders(ByVal sTemplate As String) As Result
     Dim rLoaded As Result : rLoaded = LoadConfiguration()
     If rLoaded.HasErrors Then
-        FetchTemplateConfig = rLoaded
+        FetchPlaceholders = rLoaded
         Exit Function
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nIndex As Long : nIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
 
-    If nIndex < 0 Then
-        FetchTemplateConfig = CreateResult(, Array("Template configuration was not found."))
+    If nTemplateIndex < 0 Then
+        FetchPlaceholders = CreateResult(, Array("Template configuration was not found."))
         Exit Function
     End If
 
-    FetchTemplateConfig = CreateResult(aTemplates(nIndex))
+    FetchPlaceholders = CreateResult(aTemplates(nTemplateIndex).Placeholders)
 End Function
 
 
-Public Function AddPlaceholder(ByVal sTemplate As String, ByVal sName As String, ByVal sValueColumn As String, ByVal sSrcPath As String, ByVal sSrcRange As String) As Result
-    sTemplate = Trim(sTemplate)
-    sName = Trim(sName)
-    sValueColumn = Trim(sValueColumn)
-    sSrcPath = Trim(sSrcPath)
-    sSrcRange = Trim(sSrcRange)
-
-    Dim rValidation As Result : rValidation = ValidatePlaceholderFields(sTemplate, sName, sValueColumn, sSrcPath, sSrcRange)
-    If rValidation.HasErrors Then
-        AddPlaceholder = rValidation
+Public Function FetchPlaceholder(ByVal sTemplate As String, ByVal sName As String) As Result
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        FetchPlaceholder = rLoaded
         Exit Function
     End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    If nTemplateIndex < 0 Then
+        FetchPlaceholder = CreateResult(, Array("Template configuration was not found."))
+        Exit Function
+    End If
+
+    Dim nPlaceholderIndex As Long
+    nPlaceholderIndex = FindPlaceholderIndex(aTemplates(nTemplateIndex).Placeholders, sName)
+    If nPlaceholderIndex < 0 Then
+        FetchPlaceholder = CreateResult(, Array("Placeholder entity was not found."))
+        Exit Function
+    End If
+
+    FetchPlaceholder = CreateResult(aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex))
+End Function
+
+
+Public Function AddPlaceholder(ByVal sTemplate As String, ByRef rPlaceholder As Placeholder) As Result
+    sTemplate = Trim(sTemplate)
+    Call NormalizePlaceholderFields(rPlaceholder)
 
     Dim rLoaded As Result : rLoaded = LoadConfiguration()
     If rLoaded.HasErrors Then
@@ -59,29 +73,19 @@ Public Function AddPlaceholder(ByVal sTemplate As String, ByVal sName As String,
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
     Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
-
     If nTemplateIndex < 0 Then
-        Dim aEmptyPlaceholders() As Placeholder : ReDim aEmptyPlaceholders(0 To -1)
-        Dim oNewConfig As TemplateConfig
-        oNewConfig = CreateTemplateConfig(sTemplate, "", "", "", aEmptyPlaceholders)
-        Call AppendTemplateConfig(aTemplates, oNewConfig)
-        nTemplateIndex = UBound(aTemplates)
-    End If
-
-    Dim oPlaceholder As Placeholder
-    oPlaceholder = CreatePlaceholder(sName, sValueColumn, sSrcPath, sSrcRange)
-
-    If FindPlaceholderIndex(aTemplates(nTemplateIndex).Placeholders, sName) >= 0 Then
-        AddPlaceholder = CreateResult(, Array("A placeholder entity with this Name already exists in the selected Template."))
+        AddPlaceholder = CreateResult(, Array("Template configuration was not found. Add the Template before adding placeholders."))
         Exit Function
     End If
 
-    If FindValueColumnIndex(aTemplates(nTemplateIndex).Placeholders, sValueColumn) >= 0 Then
-        AddPlaceholder = CreateResult(, Array("A placeholder entity with this ValueColumn already exists in the selected Template."))
+    Dim rValidation As Result
+    rValidation = ValidatePlaceholder(rPlaceholder, aTemplates(nTemplateIndex).Placeholders)
+    If rValidation.HasErrors Then
+        AddPlaceholder = rValidation
         Exit Function
     End If
 
-    Call AppendPlaceholder(aTemplates(nTemplateIndex).Placeholders, oPlaceholder)
+    Call AppendPlaceholder(aTemplates(nTemplateIndex).Placeholders, rPlaceholder)
 
     Dim rSaved As Result : rSaved = SaveConfiguration(aTemplates)
     If rSaved.HasErrors Then
@@ -89,22 +93,13 @@ Public Function AddPlaceholder(ByVal sTemplate As String, ByVal sName As String,
         Exit Function
     End If
 
-    AddPlaceholder = CreateResult(oPlaceholder)
+    AddPlaceholder = CreateResult(rPlaceholder)
 End Function
 
 
-Public Function EditPlaceholder(ByVal sTemplate As String, ByVal sName As String, ByVal sValueColumn As String, ByVal sSrcPath As String, ByVal sSrcRange As String) As Result
+Public Function EditPlaceholder(ByVal sTemplate As String, ByVal sOriginalName As String, ByRef rPlaceholder As Placeholder) As Result
     sTemplate = Trim(sTemplate)
-    sName = Trim(sName)
-    sValueColumn = Trim(sValueColumn)
-    sSrcPath = Trim(sSrcPath)
-    sSrcRange = Trim(sSrcRange)
-
-    Dim rValidation As Result : rValidation = ValidatePlaceholderFields(sTemplate, sName, sValueColumn, sSrcPath, sSrcRange)
-    If rValidation.HasErrors Then
-        EditPlaceholder = rValidation
-        Exit Function
-    End If
+    sOriginalName = Trim(sOriginalName)
 
     Dim rLoaded As Result : rLoaded = LoadConfiguration()
     If rLoaded.HasErrors Then
@@ -120,32 +115,32 @@ Public Function EditPlaceholder(ByVal sTemplate As String, ByVal sName As String
     End If
 
     Dim nPlaceholderIndex As Long
-    nPlaceholderIndex = FindPlaceholderIndex(aTemplates(nTemplateIndex).Placeholders, sName)
+    nPlaceholderIndex = FindPlaceholderIndex(aTemplates(nTemplateIndex).Placeholders, sOriginalName)
     If nPlaceholderIndex < 0 Then
         EditPlaceholder = CreateResult(, Array("Placeholder entity for editing was not found."))
         Exit Function
     End If
 
-    Dim nDuplicateIndex As Long
-    nDuplicateIndex = FindValueColumnIndex(aTemplates(nTemplateIndex).Placeholders, sValueColumn)
-    If nDuplicateIndex >= 0 And nDuplicateIndex <> nPlaceholderIndex Then
-        EditPlaceholder = CreateResult(, Array("A placeholder entity with this ValueColumn already exists in the selected Template."))
+    ' Name is an immutable key in the edit dialog.
+    rPlaceholder.Name = aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex).Name
+    Call NormalizePlaceholderFields(rPlaceholder)
+
+    Dim rValidation As Result
+    rValidation = ValidatePlaceholder(rPlaceholder, aTemplates(nTemplateIndex).Placeholders, sOriginalName)
+    If rValidation.HasErrors Then
+        EditPlaceholder = rValidation
         Exit Function
     End If
 
-    ' Name is the stable entity key and is intentionally not changed by Edit.
-    aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex).ValueColumn = sValueColumn
-    aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex).SrcPath = sSrcPath
-    aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex).SrcRange = sSrcRange
+    aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex) = rPlaceholder
 
-    Dim oUpdated As Placeholder : oUpdated = aTemplates(nTemplateIndex).Placeholders(nPlaceholderIndex)
     Dim rSaved As Result : rSaved = SaveConfiguration(aTemplates)
     If rSaved.HasErrors Then
         EditPlaceholder = rSaved
         Exit Function
     End If
 
-    EditPlaceholder = CreateResult(oUpdated)
+    EditPlaceholder = CreateResult(rPlaceholder)
 End Function
 
 
@@ -212,17 +207,85 @@ Public Function DeletePlaceholder(ByVal sTemplate As String, ByVal sName As Stri
 End Function
 
 
-Private Function ValidatePlaceholderFields(ByVal sTemplate As String, ByVal sName As String, ByVal sValueColumn As String, ByVal sSrcPath As String, ByVal sSrcRange As String) As Result
+Public Function ValidatePlaceholder(ByRef rPlaceholder As Placeholder, ByRef aExistingPlaceholders() As Placeholder, Optional ByVal sOriginalName As String = "") As Result
+    Call NormalizePlaceholderFields(rPlaceholder)
+
     Dim rResult As Result : rResult = CreateResult()
+    If rPlaceholder.Name = "" Then Call AddErrorToResult(rResult, "Name is required.")
+    If rPlaceholder.ValueColumn = "" Then Call AddErrorToResult(rResult, "ValueColumn is required.")
+    If rPlaceholder.SrcPath = "" Then Call AddErrorToResult(rResult, "SrcPath is required.")
+    If rPlaceholder.SrcRange = "" Then Call AddErrorToResult(rResult, "SrcRange is required.")
 
-    If sTemplate = "" Then Call AddErrorToResult(rResult, "Template is required.")
-    If sName = "" Then Call AddErrorToResult(rResult, "Name is required.")
-    If sValueColumn = "" Then Call AddErrorToResult(rResult, "ValueColumn is required.")
-    If sSrcPath = "" Then Call AddErrorToResult(rResult, "SrcPath is required.")
-    If sSrcRange = "" Then Call AddErrorToResult(rResult, "SrcRange is required.")
+    If HasArrayItems(aExistingPlaceholders) Then
+        Dim i As Long
+        For i = LBound(aExistingPlaceholders) To UBound(aExistingPlaceholders)
+            If sOriginalName <> "" Then
+                If LCase(Trim(aExistingPlaceholders(i).Name)) = LCase(Trim(sOriginalName)) Then
+                    ' Skip the record being edited; its own values are validated separately.
+                    GoTo NextExistingPlaceholder
+                End If
+            End If
 
-    ValidatePlaceholderFields = rResult
+            If LCase(Trim(aExistingPlaceholders(i).Name)) = LCase(Trim(rPlaceholder.Name)) Then
+                Call AddErrorToResult(rResult, "A placeholder entity with this Name already exists in the selected Template.")
+            End If
+
+            If NormalizeValueColumn(aExistingPlaceholders(i).ValueColumn) = NormalizeValueColumn(rPlaceholder.ValueColumn) Then
+                Call AddErrorToResult(rResult, "A placeholder entity with this ValueColumn already exists in the selected Template.")
+            End If
+
+NextExistingPlaceholder:
+        Next i
+    End If
+
+    ValidatePlaceholder = rResult
 End Function
+
+
+Public Function ValidatePlaceholders(ByRef aPlaceholders() As Placeholder) As Result
+    Dim rResult As Result : rResult = CreateResult()
+    If Not HasArrayItems(aPlaceholders) Then
+        ValidatePlaceholders = rResult
+        Exit Function
+    End If
+
+    Dim i As Long, j As Long
+    For i = LBound(aPlaceholders) To UBound(aPlaceholders)
+        Dim aEmpty() As Placeholder : ReDim aEmpty(0 To -1)
+        Dim rItemValidation As Result
+        rItemValidation = ValidatePlaceholder(aPlaceholders(i), aEmpty)
+        If rItemValidation.HasErrors Then
+            For j = LBound(rItemValidation.Errors) To UBound(rItemValidation.Errors)
+                Call AddErrorToResult(rResult, "Placeholder " & CStr(i - LBound(aPlaceholders) + 1) & ": " & rItemValidation.Errors(j))
+            Next j
+        End If
+
+        Dim k As Long
+        For k = LBound(aPlaceholders) To i - 1
+            If LCase(Trim(aPlaceholders(k).Name)) = LCase(Trim(aPlaceholders(i).Name)) Then
+                Call AddErrorToResult(rResult, "Duplicate placeholder Name: " & aPlaceholders(i).Name)
+            End If
+            If NormalizeValueColumn(aPlaceholders(k).ValueColumn) = NormalizeValueColumn(aPlaceholders(i).ValueColumn) Then
+                Call AddErrorToResult(rResult, "Duplicate placeholder ValueColumn: " & aPlaceholders(i).ValueColumn)
+            End If
+        Next k
+    Next i
+
+    ValidatePlaceholders = rResult
+End Function
+
+
+Public Function DuplicatePlaceholder(ByVal sTemplate As String, ByVal sName As String) As Result
+    DuplicatePlaceholder = CreateResult(, Array("DuplicatePlaceholder is not implemented."))
+End Function
+
+
+Private Sub NormalizePlaceholderFields(ByRef rPlaceholder As Placeholder)
+    rPlaceholder.Name = Trim(rPlaceholder.Name)
+    rPlaceholder.ValueColumn = Trim(rPlaceholder.ValueColumn)
+    rPlaceholder.SrcPath = Trim(rPlaceholder.SrcPath)
+    rPlaceholder.SrcRange = Trim(rPlaceholder.SrcRange)
+End Sub
 
 
 Private Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal sTemplate As String) As Long
@@ -231,7 +294,6 @@ Private Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal s
 
     Dim sSearchPath As String : sSearchPath = NormalizeTemplatePath(sTemplate)
     Dim i As Long
-
     For i = LBound(aTemplates) To UBound(aTemplates)
         If NormalizeTemplatePath(aTemplates(i).Template) = sSearchPath Then
             FindTemplateIndex = i
@@ -247,26 +309,9 @@ Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sName
 
     Dim sSearchName As String : sSearchName = LCase(Trim(sName))
     Dim i As Long
-
     For i = LBound(aItems) To UBound(aItems)
         If LCase(Trim(aItems(i).Name)) = sSearchName Then
             FindPlaceholderIndex = i
-            Exit Function
-        End If
-    Next i
-End Function
-
-
-Private Function FindValueColumnIndex(ByRef aItems() As Placeholder, ByVal sValueColumn As String) As Long
-    FindValueColumnIndex = -1
-    If Not HasArrayItems(aItems) Then Exit Function
-
-    Dim sSearchValueColumn As String : sSearchValueColumn = NormalizeValueColumn(sValueColumn)
-    Dim i As Long
-
-    For i = LBound(aItems) To UBound(aItems)
-        If NormalizeValueColumn(aItems(i).ValueColumn) = sSearchValueColumn Then
-            FindValueColumnIndex = i
             Exit Function
         End If
     Next i
@@ -280,7 +325,6 @@ Private Function NormalizeTemplatePath(ByVal sPath As String) As String
         Exit Function
     End If
 
-    ' Convert both system paths and file URLs to the same URL representation.
     If LCase(Left(sPath, 7)) = "file://" Then
         sPath = ConvertFromURL(sPath)
     End If
@@ -298,24 +342,13 @@ Private Function NormalizeValueColumn(ByVal sValue As String) As String
 End Function
 
 
-Private Sub AppendTemplateConfig(ByRef aTemplates() As TemplateConfig, ByRef oConfig As TemplateConfig)
-    If HasArrayItems(aTemplates) Then
-        ReDim Preserve aTemplates(LBound(aTemplates) To UBound(aTemplates) + 1)
-        aTemplates(UBound(aTemplates)) = oConfig
-    Else
-        ReDim aTemplates(0 To 0)
-        aTemplates(0) = oConfig
-    End If
-End Sub
-
-
-Private Sub AppendPlaceholder(ByRef aItems() As Placeholder, ByRef oPlaceholder As Placeholder)
+Private Sub AppendPlaceholder(ByRef aItems() As Placeholder, ByRef rPlaceholder As Placeholder)
     If HasArrayItems(aItems) Then
         ReDim Preserve aItems(LBound(aItems) To UBound(aItems) + 1)
-        aItems(UBound(aItems)) = oPlaceholder
+        aItems(UBound(aItems)) = rPlaceholder
     Else
         ReDim aItems(0 To 0)
-        aItems(0) = oPlaceholder
+        aItems(0) = rPlaceholder
     End If
 End Sub
 
