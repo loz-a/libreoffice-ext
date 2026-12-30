@@ -33,7 +33,7 @@ Public Function FetchTemplate(ByVal sTemplate As String) As Result
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nIndex As Long : nIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nIndex As Long : nIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nIndex < 0 Then
         FetchTemplate = CreateResult(, Array("Template configuration was not found."))
         Exit Function
@@ -83,7 +83,7 @@ Public Function EditTemplate(ByVal sOriginalTemplate As String, ByRef rTemplate 
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nIndex As Long : nIndex = FindTemplateIndex(aTemplates, sOriginalTemplate)
+    Dim nIndex As Long : nIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sOriginalTemplate)
     If nIndex < 0 Then
         EditTemplate = CreateResult(, Array("Template configuration for editing was not found."))
         Exit Function
@@ -122,7 +122,7 @@ Public Function DeleteTemplate(ByVal sTemplate As String) As Result
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nDeleteIndex As Long : nDeleteIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nDeleteIndex As Long : nDeleteIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nDeleteIndex < 0 Then
         DeleteTemplate = CreateResult(, Array("Template configuration for deletion was not found."))
         Exit Function
@@ -165,13 +165,13 @@ Public Function ValidateTemplate(ByRef rTemplate As TemplateConfig, ByRef aExist
         Dim i As Long
         For i = LBound(aExistingTemplates) To UBound(aExistingTemplates)
             If sOriginalTemplate <> "" Then
-                If NormalizeTemplatePath(aExistingTemplates(i).Template) = NormalizeTemplatePath(sOriginalTemplate) Then
+                If TemplateManagerHelpers.NormalizeTemplatePath(aExistingTemplates(i).Template) = TemplateManagerHelpers.NormalizeTemplatePath(sOriginalTemplate) Then
                     ' Skip the Template record being edited.
                     GoTo NextExistingTemplate
                 End If
             End If
 
-            If NormalizeTemplatePath(aExistingTemplates(i).Template) = NormalizeTemplatePath(rTemplate.Template) Then
+            If TemplateManagerHelpers.NormalizeTemplatePath(aExistingTemplates(i).Template) = TemplateManagerHelpers.NormalizeTemplatePath(rTemplate.Template) Then
                 Call AddErrorToResult(rResult, "A Template with this normalized path already exists.")
             End If
 
@@ -217,7 +217,7 @@ Public Function ValidateTemplates(ByRef aTemplates() As TemplateConfig) As Resul
         If i > LBound(aTemplates) Then
             Dim k As Long
             For k = LBound(aTemplates) To i - 1
-                If NormalizeTemplatePath(aTemplates(k).Template) = NormalizeTemplatePath(aTemplates(i).Template) Then
+                If TemplateManagerHelpers.NormalizeTemplatePath(aTemplates(k).Template) = TemplateManagerHelpers.NormalizeTemplatePath(aTemplates(i).Template) Then
                     Call AddErrorToResult(rResult, "Duplicate Template path: " &amp; aTemplates(i).Template)
                 End If
             Next k
@@ -284,34 +284,7 @@ Private Sub NormalizeTemplateFields(ByRef rTemplate As TemplateConfig)
 End Sub
 
 
-Private Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal sTemplate As String) As Long
-    FindTemplateIndex = -1
-    If Not HasArrayItems(aTemplates) Then Exit Function
 
-    Dim sSearchPath As String : sSearchPath = NormalizeTemplatePath(sTemplate)
-    Dim i As Long
-    For i = LBound(aTemplates) To UBound(aTemplates)
-        If NormalizeTemplatePath(aTemplates(i).Template) = sSearchPath Then
-            FindTemplateIndex = i
-            Exit Function
-        End If
-    Next i
-End Function
-
-
-Private Function NormalizeTemplatePath(ByVal sPath As String) As String
-    sPath = Trim(sPath)
-    If sPath = "" Then
-        NormalizeTemplatePath = ""
-        Exit Function
-    End If
-
-    If LCase(Left(sPath, 7)) = "file://" Then
-        sPath = ConvertFromURL(sPath)
-    End If
-
-    NormalizeTemplatePath = ConvertToURL(sPath)
-End Function
 
 
 Private Sub AppendTemplate(ByRef aTemplates() As TemplateConfig, ByRef rTemplate As TemplateConfig)
