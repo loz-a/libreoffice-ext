@@ -256,17 +256,17 @@ Public Function ValidatePlaceholders(ByRef aPlaceholders() As Placeholder) As Re
         rItemValidation = ValidatePlaceholder(aPlaceholders(i), aEmpty)
         If rItemValidation.HasErrors Then
             For j = LBound(rItemValidation.Errors) To UBound(rItemValidation.Errors)
-                Call AddErrorToResult(rResult, "Placeholder " & CStr(i - LBound(aPlaceholders) + 1) & ": " & rItemValidation.Errors(j))
+                Call AddErrorToResult(rResult, "Placeholder " &amp; CStr(i - LBound(aPlaceholders) + 1) &amp; ": " &amp; rItemValidation.Errors(j))
             Next j
         End If
 
         Dim k As Long
         For k = LBound(aPlaceholders) To i - 1
             If LCase(Trim(aPlaceholders(k).Name)) = LCase(Trim(aPlaceholders(i).Name)) Then
-                Call AddErrorToResult(rResult, "Duplicate placeholder Name: " & aPlaceholders(i).Name)
+                Call AddErrorToResult(rResult, "Duplicate placeholder Name: " &amp; aPlaceholders(i).Name)
             End If
             If NormalizeValueColumn(aPlaceholders(k).ValueColumn) = NormalizeValueColumn(aPlaceholders(i).ValueColumn) Then
-                Call AddErrorToResult(rResult, "Duplicate placeholder ValueColumn: " & aPlaceholders(i).ValueColumn)
+                Call AddErrorToResult(rResult, "Duplicate placeholder ValueColumn: " &amp; aPlaceholders(i).ValueColumn)
             End If
         Next k
     Next i
