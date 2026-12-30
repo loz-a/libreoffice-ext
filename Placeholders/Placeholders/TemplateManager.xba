@@ -214,12 +214,14 @@ Public Function ValidateTemplates(ByRef aTemplates() As TemplateConfig) As Resul
             Next j
         End If
 
-        Dim k As Long
-        For k = LBound(aTemplates) To i - 1
-            If NormalizeTemplatePath(aTemplates(k).Template) = NormalizeTemplatePath(aTemplates(i).Template) Then
-                Call AddErrorToResult(rResult, "Duplicate Template path: " &amp; aTemplates(i).Template)
-            End If
-        Next k
+        If i > LBound(aTemplates) Then
+            Dim k As Long
+            For k = LBound(aTemplates) To i - 1
+                If NormalizeTemplatePath(aTemplates(k).Template) = NormalizeTemplatePath(aTemplates(i).Template) Then
+                    Call AddErrorToResult(rResult, "Duplicate Template path: " &amp; aTemplates(i).Template)
+                End If
+            Next k
+        End If
     Next i
 
     ValidateTemplates = rResult
