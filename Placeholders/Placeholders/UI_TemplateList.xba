@@ -138,7 +138,7 @@ Public Sub loz_PH_Templates_actionPerformed(oEvent As Object)
                 MsgBox "Select a template first.", 48, "Templates"
                 Exit Sub
             End If
-            If MsgBox("Delete this template and all its placeholders?" & Chr(10) & mTemplates(nIndex).Template, 36, "Confirm template deletion") <> 6 Then Exit Sub
+            If MsgBox("Delete this template and all its placeholders?" &amp; Chr(10) &amp; mTemplates(nIndex).Template, 36, "Confirm template deletion") <> 6 Then Exit Sub
 
             Dim rDeleted As Result : rDeleted = TemplateManager.DeleteTemplate(mTemplates(nIndex).Template)
             If rDeleted.HasErrors Then
