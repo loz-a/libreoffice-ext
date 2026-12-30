@@ -120,7 +120,7 @@ Public Sub loz_PH_Placeholders_actionPerformed(oEvent As Object)
                 MsgBox "Select a placeholder first.", 48, "Placeholders"
                 Exit Sub
             End If
-            If MsgBox("Delete placeholder {" & mPlaceholders(nIndex).Name & "}?", 36, "Confirm deletion") <> 6 Then Exit Sub
+            If MsgBox("Delete placeholder {" &amp; mPlaceholders(nIndex).Name &amp; "}?", 36, "Confirm deletion") <> 6 Then Exit Sub
 
             Dim rDeleted As Result : rDeleted = PlaceholderManager.DeletePlaceholder(mTemplate, mPlaceholders(nIndex).Name)
             If rDeleted.HasErrors Then
