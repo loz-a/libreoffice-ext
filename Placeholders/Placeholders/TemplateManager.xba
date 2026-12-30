@@ -159,6 +159,8 @@ Public Function ValidateTemplate(ByRef rTemplate As TemplateConfig, ByRef aExist
     Call NormalizeTemplateFields(rTemplate)
 
     Dim rResult As Result : rResult = CreateResult()
+    Call AppendFilenamePatternValidationErrors(rResult, rTemplate.OutputFilenamePattern)
+
     If rTemplate.Template = "" Then
         Call AddErrorToResult(rResult, "Template is required.")
     ElseIf HasArrayItems(aExistingTemplates) Then
@@ -281,6 +283,54 @@ End Function
 
 Private Sub NormalizeTemplateFields(ByRef rTemplate As TemplateConfig)
     rTemplate.Template = Trim(rTemplate.Template)
+End Sub
+
+Private Sub AppendFilenamePatternValidationErrors(ByRef rResult As Result, ByVal sPattern As String)
+    Dim nPosition As Long : nPosition = 1
+
+    Do
+        Dim nOpen As Long : nOpen = InStr(nPosition, sPattern, "{{")
+        If nOpen = 0 Then Exit Do
+
+        Dim nClose As Long : nClose = InStr(nOpen + 2, sPattern, "}}")
+        If nClose = 0 Then
+            Call AddErrorToResult(rResult, "OutputFilenamePattern contains an unclosed placeholder starting at position " & CStr(nOpen) & ".")
+            Exit Do
+        End If
+
+        Dim nNestedOpen As Long : nNestedOpen = InStr(nOpen + 2, sPattern, "{{")
+        If nNestedOpen > 0 And nNestedOpen < nClose Then
+            Call AddErrorToResult(rResult, "OutputFilenamePattern must not contain nested placeholders.")
+            nPosition = nClose + 2
+        Else
+            Dim sPlaceholder As String : sPlaceholder = Mid(sPattern, nOpen + 2, nClose - nOpen - 2)
+            Dim nDot As Long : nDot = InStr(1, sPlaceholder, ".")
+            Dim nSecondDot As Long
+            If nDot > 0 Then nSecondDot = InStr(nDot + 1, sPlaceholder, ".")
+
+            Dim bInvalid As Boolean : bInvalid = False
+            If nDot <= 1 Or nDot = Len(sPlaceholder) Then bInvalid = True
+            If nSecondDot > 0 Then bInvalid = True
+            If InStr(sPlaceholder, "{") > 0 Or InStr(sPlaceholder, "}") > 0 Then bInvalid = True
+            If InStr(sPlaceholder, " ") > 0 Or InStr(sPlaceholder, Chr(9)) > 0 Then bInvalid = True
+            If InStr(sPlaceholder, Chr(10)) > 0 Or InStr(sPlaceholder, Chr(13)) > 0 Then bInvalid = True
+
+            Dim sForbidden As String : sForbidden = "()[]|=+*/%?:," & Chr(34) & "'"
+            Dim i As Long
+            For i = 1 To Len(sForbidden)
+                If InStr(sPlaceholder, Mid(sForbidden, i, 1)) > 0 Then
+                    bInvalid = True
+                    Exit For
+                End If
+            Next i
+
+            If bInvalid Then
+                Call AddErrorToResult(rResult, "Invalid placeholder in OutputFilenamePattern at position " & CStr(nOpen) & ". Expected {{Entity.Attribute}}.")
+            End If
+
+            nPosition = nClose + 2
+        End If
+    Loop
 End Sub
 
 
