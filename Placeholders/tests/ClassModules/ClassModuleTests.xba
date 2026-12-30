@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="ClassModuleTests" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+Public Sub RunClassModuleTests()
+    Call TestPlaceholderEntity()
+    Call TestTemplateEntityAndDeepClone()
+    Call TestResultScalarAndObjectData()
+    MsgBox "Class module tests passed.", 64, "ClassModuleTests"
+End Sub
+
+
+Private Sub TestPlaceholderEntity()
+    Dim oItem As PlaceholderEntity
+    Set oItem = New PlaceholderEntity
+
+    oItem.Name = "Order"
+    oItem.ValueColumn = "Order Number"
+    oItem.SrcPath = "/tmp/orders.ods"
+    oItem.SrcRange = "Sheet1.B"
+
+    AssertEqualString "Order", oItem.Name, "PlaceholderEntity.Name"
+    AssertEqualString "Order Number", oItem.ValueColumn, "PlaceholderEntity.ValueColumn"
+
+    Dim oCopy As PlaceholderEntity
+    Set oCopy = oItem.Clone()
+    oCopy.Name = "Customer"
+
+    AssertEqualString "Order", oItem.Name, "PlaceholderEntity.Clone independence"
+End Sub
+
+
+Private Sub TestTemplateEntityAndDeepClone()
+    Dim oPlaceholder As PlaceholderEntity
+    Set oPlaceholder = New PlaceholderEntity
+    oPlaceholder.Name = "Order"
+    oPlaceholder.ValueColumn = "Order Number"
+
+    Dim aItems(0 To 0) As PlaceholderEntity
+    Set aItems(0) = oPlaceholder
+
+    Dim oTemplate As TemplateEntity
+    Set oTemplate = New TemplateEntity
+    oTemplate.Template = "/tmp/order.ott"
+    oTemplate.DisplayName = "Generate order"
+    oTemplate.Placeholders = aItems
+
+    Dim aRead As Variant
+    aRead = oTemplate.Placeholders
+    AssertEqualString "Order", aRead(0).Name, "TemplateEntity.Placeholders"
+
+    Dim oCopy As TemplateEntity
+    Set oCopy = oTemplate.Clone()
+    Dim aCopied As Variant
+    aCopied = oCopy.Placeholders
+
+    Dim oCopiedPlaceholder As PlaceholderEntity
+    Set oCopiedPlaceholder = aCopied(0)
+    oCopiedPlaceholder.Name = "Changed"
+
+    Dim aOriginal As Variant
+    aOriginal = oTemplate.Placeholders
+    AssertEqualString "Order", aOriginal(0).Name, "TemplateEntity deep Clone"
+End Sub
+
+
+Private Sub TestResultScalarAndObjectData()
+    Dim oResult As Result
+    Set oResult = New Result
+
+    oResult.Data = "payload"
+    AssertEqualString "payload", CStr(oResult.Data), "Result scalar Data"
+
+    Dim oPlaceholder As PlaceholderEntity
+    Set oPlaceholder = New PlaceholderEntity
+    oPlaceholder.Name = "Order"
+    Set oResult.Data = oPlaceholder
+
+    Dim oRead As PlaceholderEntity
+    Set oRead = oResult.Data
+    AssertEqualString "Order", oRead.Name, "Result object Data"
+
+    oResult.AddError "Expected test error"
+    If oResult.Ok Then Err.Raise 2001, "ClassModuleTests", "Result.Ok must be False after AddError."
+    If Not oResult.HasErrors Then Err.Raise 2002, "ClassModuleTests", "Result.HasErrors must be True."
+    If UBound(oResult.Errors) <> 0 Then Err.Raise 2003, "ClassModuleTests", "Result.Errors must contain one item."
+End Sub
+
+
+Private Sub AssertEqualString(ByVal sExpected As String, ByVal sActual As String, ByVal sTest As String)
+    If sExpected <> sActual Then
+        Err.Raise 2099, "ClassModuleTests", sTest & ": expected [" & sExpected & "], got [" & sActual & "]."
+    End If
+End Sub
+
+</script:module>
