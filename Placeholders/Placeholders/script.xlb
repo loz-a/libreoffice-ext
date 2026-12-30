@@ -10,6 +10,7 @@
   <library:element library:name="UI_Placeholder"/>
   <library:element library:name="PlaceholderManager"/>
   <library:element library:name="TemplateManager"/>
+  <library:element library:name="TemplateManagerHelpers"/>
   <library:element library:name="Storage_Placeholders"/>
   <library:element library:name="Storage_Xml"/>
   <library:element library:name="PlaceholderSearch"/>
