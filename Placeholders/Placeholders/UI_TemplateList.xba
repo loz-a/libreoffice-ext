@@ -62,6 +62,8 @@ Private Sub BuildTemplateListDialog()
 
     mDialog.getControl(CTRL_TEMPLATES_GRID).addSelectionListener( _
         CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.grid.XGridSelectionListener"))
+    mDialog.getControl(CTRL_TEMPLATES_GRID).addMouseListener( _
+        CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XMouseListener"))
 
     mDialog.getControl(CTRL_ADD).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
     mDialog.getControl(CTRL_EDIT).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
@@ -164,6 +166,27 @@ End Sub
 Public Sub loz_PH_Templates_selectionChanged(oEvent As Object)
     If mIsRefreshing Then Exit Sub
     Call UpdateActionState()
+End Sub
+
+
+Public Sub loz_PH_Templates_mousePressed(oEvent As Object)
+    If oEvent.ClickCount < 2 Then Exit Sub
+    Dim nIndex As Long : nIndex = GetSelectedTemplateIndex()
+    If nIndex < 0 Then Exit Sub
+    Call OpenTemplateDialog(True, mTemplates(nIndex))
+    Call RefreshTemplateList()
+End Sub
+
+
+Public Sub loz_PH_Templates_mouseReleased(oEvent As Object)
+End Sub
+
+
+Public Sub loz_PH_Templates_mouseEntered(oEvent As Object)
+End Sub
+
+
+Public Sub loz_PH_Templates_mouseExited(oEvent As Object)
 End Sub
 
 
