@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="PlaceholderEntity" script:language="StarBasic" script:moduleType="class">Option Explicit
+Option Compatible
+Option ClassModule
+
+Private _name As String
+Private _valueColumn As String
+Private _srcPath As String
+Private _srcRange As String
+
+
+Public Property Get Name() As String
+    Name = _name
+End Property
+
+Public Property Let Name(ByVal vValue As String)
+    _name = vValue
+End Property
+
+
+Public Property Get ValueColumn() As String
+    ValueColumn = _valueColumn
+End Property
+
+Public Property Let ValueColumn(ByVal vValue As String)
+    _valueColumn = vValue
+End Property
+
+
+Public Property Get SrcPath() As String
+    SrcPath = _srcPath
+End Property
+
+Public Property Let SrcPath(ByVal vValue As String)
+    _srcPath = vValue
+End Property
+
+
+Public Property Get SrcRange() As String
+    SrcRange = _srcRange
+End Property
+
+Public Property Let SrcRange(ByVal vValue As String)
+    _srcRange = vValue
+End Property
+
+
+Public Function Clone() As PlaceholderEntity
+    Dim oCopy As PlaceholderEntity
+    Set oCopy = New PlaceholderEntity
+
+    oCopy.Name = _name
+    oCopy.ValueColumn = _valueColumn
+    oCopy.SrcPath = _srcPath
+    oCopy.SrcRange = _srcRange
+
+    Set Clone = oCopy
+End Function
+
+</script:module>
