@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="TemplateManager" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Manages TemplateConfig records and complete-configuration validation.
+' Placeholder-level validation is delegated to PlaceholderManager.
+' XML parsing and persistence are delegated to Storage_Placeholders.
+' Every successful mutation is persisted immediately.
+'
+' Public API:
+'   FetchTemplates()
+'   FetchTemplate(sTemplate)
+'   AddTemplate(rTemplate)
+'   EditTemplate(sOriginalTemplate, rTemplate)
+'   DeleteTemplate(sTemplate)
+'   ValidateTemplate(rTemplate, aExistingTemplates, sOriginalTemplate)
+'   ValidateTemplates(aTemplates)
+'   ImportTemplates(sFilePath)
+'   ExportTemplates(sFilePath)
+'   DuplicateTemplate(sTemplate)
+
+
+Public Function FetchTemplates() As Result
+    FetchTemplates = LoadConfiguration()
+End Function
+
+
+Public Function FetchTemplate(ByVal sTemplate As String) As Result
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        FetchTemplate = rLoaded
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    Dim nIndex As Long : nIndex = FindTemplateIndex(aTemplates, sTemplate)
+    If nIndex < 0 Then
+        FetchTemplate = CreateResult(, Array("Template configuration was not found."))
+        Exit Function
+    End If
+
+    FetchTemplate = CreateResult(aTemplates(nIndex))
+End Function
+
+
+Public Function AddTemplate(ByRef rTemplate As TemplateConfig) As Result
+    Call NormalizeTemplateFields(rTemplate)
+
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        AddTemplate = rLoaded
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    Dim rValidation As Result
+    rValidation = ValidateTemplate(rTemplate, aTemplates)
+    If rValidation.HasErrors Then
+        AddTemplate = rValidation
+        Exit Function
+    End If
+
+    Call AppendTemplate(aTemplates, rTemplate)
+
+    Dim rSaved As Result : rSaved = SaveConfiguration(aTemplates)
+    If rSaved.HasErrors Then
+        AddTemplate = rSaved
+        Exit Function
+    End If
+
+    AddTemplate = CreateResult(rTemplate)
+End Function
+
+
+Public Function EditTemplate(ByVal sOriginalTemplate As String, ByRef rTemplate As TemplateConfig) As Result
+    sOriginalTemplate = Trim(sOriginalTemplate)
+    Call NormalizeTemplateFields(rTemplate)
+
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        EditTemplate = rLoaded
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    Dim nIndex As Long : nIndex = FindTemplateIndex(aTemplates, sOriginalTemplate)
+    If nIndex < 0 Then
+        EditTemplate = CreateResult(, Array("Template configuration for editing was not found."))
+        Exit Function
+    End If
+
+    Dim rValidation As Result
+    rValidation = ValidateTemplate(rTemplate, aTemplates, sOriginalTemplate)
+    If rValidation.HasErrors Then
+        EditTemplate = rValidation
+        Exit Function
+    End If
+
+    aTemplates(nIndex) = rTemplate
+
+    Dim rSaved As Result : rSaved = SaveConfiguration(aTemplates)
+    If rSaved.HasErrors Then
+        EditTemplate = rSaved
+        Exit Function
+    End If
+
+    EditTemplate = CreateResult(rTemplate)
+End Function
+
+
+Public Function DeleteTemplate(ByVal sTemplate As String) As Result
+    sTemplate = Trim(sTemplate)
+    If sTemplate = "" Then
+        DeleteTemplate = CreateResult(, Array("Template is required."))
+        Exit Function
+    End If
+
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        DeleteTemplate = rLoaded
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    Dim nDeleteIndex As Long : nDeleteIndex = FindTemplateIndex(aTemplates, sTemplate)
+    If nDeleteIndex < 0 Then
+        DeleteTemplate = CreateResult(, Array("Template configuration for deletion was not found."))
+        Exit Function
+    End If
+
+    Dim oDeleted As TemplateConfig : oDeleted = aTemplates(nDeleteIndex)
+    Dim aUpdated() As TemplateConfig
+    Dim nCount As Long : nCount = GetArrayCount(aTemplates)
+
+    If nCount > 1 Then
+        ReDim aUpdated(0 To nCount - 2)
+        Dim i As Long, nNewIndex As Long : nNewIndex = 0
+        For i = LBound(aTemplates) To UBound(aTemplates)
+            If i <> nDeleteIndex Then
+                aUpdated(nNewIndex) = aTemplates(i)
+                nNewIndex = nNewIndex + 1
+            End If
+        Next i
+    Else
+        ReDim aUpdated(0 To -1)
+    End If
+
+    Dim rSaved As Result : rSaved = SaveConfiguration(aUpdated)
+    If rSaved.HasErrors Then
+        DeleteTemplate = rSaved
+        Exit Function
+    End If
+
+    DeleteTemplate = CreateResult(oDeleted)
+End Function
+
+
+Public Function ValidateTemplate(ByRef rTemplate As TemplateConfig, ByRef aExistingTemplates() As TemplateConfig, Optional ByVal sOriginalTemplate As String = "") As Result
+    Call NormalizeTemplateFields(rTemplate)
+
+    Dim rResult As Result : rResult = CreateResult()
+    If rTemplate.Template = "" Then
+        Call AddErrorToResult(rResult, "Template is required.")
+    ElseIf HasArrayItems(aExistingTemplates) Then
+        Dim i As Long
+        For i = LBound(aExistingTemplates) To UBound(aExistingTemplates)
+            If sOriginalTemplate <> "" Then
+                If NormalizeTemplatePath(aExistingTemplates(i).Template) = NormalizeTemplatePath(sOriginalTemplate) Then
+                    ' Skip the Template record being edited.
+                    GoTo NextExistingTemplate
+                End If
+            End If
+
+            If NormalizeTemplatePath(aExistingTemplates(i).Template) = NormalizeTemplatePath(rTemplate.Template) Then
+                Call AddErrorToResult(rResult, "A Template with this normalized path already exists.")
+            End If
+
+NextExistingTemplate:
+        Next i
+    End If
+
+    Dim aPlaceholders() As Placeholder : aPlaceholders = rTemplate.Placeholders
+    Dim rPlaceholderValidation As Result
+    rPlaceholderValidation = PlaceholderManager.ValidatePlaceholders(aPlaceholders)
+    rTemplate.Placeholders = aPlaceholders
+
+    If rPlaceholderValidation.HasErrors Then
+        Dim j As Long
+        For j = LBound(rPlaceholderValidation.Errors) To UBound(rPlaceholderValidation.Errors)
+            Call AddErrorToResult(rResult, rPlaceholderValidation.Errors(j))
+        Next j
+    End If
+
+    ValidateTemplate = rResult
+End Function
+
+
+Public Function ValidateTemplates(ByRef aTemplates() As TemplateConfig) As Result
+    Dim rResult As Result : rResult = CreateResult()
+    If Not HasArrayItems(aTemplates) Then
+        ValidateTemplates = rResult
+        Exit Function
+    End If
+
+    Dim i As Long, j As Long
+    For i = LBound(aTemplates) To UBound(aTemplates)
+        Dim aNoExisting() As TemplateConfig : ReDim aNoExisting(0 To -1)
+        Dim rTemplateValidation As Result
+        rTemplateValidation = ValidateTemplate(aTemplates(i), aNoExisting)
+
+        If rTemplateValidation.HasErrors Then
+            For j = LBound(rTemplateValidation.Errors) To UBound(rTemplateValidation.Errors)
+                Call AddErrorToResult(rResult, "Template " &amp; CStr(i - LBound(aTemplates) + 1) &amp; ": " &amp; rTemplateValidation.Errors(j))
+            Next j
+        End If
+
+        Dim k As Long
+        For k = LBound(aTemplates) To i - 1
+            If NormalizeTemplatePath(aTemplates(k).Template) = NormalizeTemplatePath(aTemplates(i).Template) Then
+                Call AddErrorToResult(rResult, "Duplicate Template path: " &amp; aTemplates(i).Template)
+            End If
+        Next k
+    Next i
+
+    ValidateTemplates = rResult
+End Function
+
+
+Public Function ImportTemplates(ByVal sFilePath As String) As Result
+    If Not IsNonEmptyString(sFilePath) Then
+        ImportTemplates = CreateResult(, Array("Import file path is required."))
+        Exit Function
+    End If
+
+    Dim rImported As Result : rImported = ImportConfiguration(sFilePath)
+    If rImported.HasErrors Then
+        ImportTemplates = rImported
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rImported.Data
+    Dim rValidation As Result : rValidation = ValidateTemplates(aTemplates)
+    If rValidation.HasErrors Then
+        ImportTemplates = rValidation
+        Exit Function
+    End If
+
+    Dim rSaved As Result : rSaved = SaveConfiguration(aTemplates)
+    If rSaved.HasErrors Then
+        ImportTemplates = rSaved
+        Exit Function
+    End If
+
+    ImportTemplates = CreateResult(aTemplates)
+End Function
+
+
+Public Function ExportTemplates(ByVal sFilePath As String) As Result
+    If Not IsNonEmptyString(sFilePath) Then
+        ExportTemplates = CreateResult(, Array("Export file path is required."))
+        Exit Function
+    End If
+
+    Dim rLoaded As Result : rLoaded = LoadConfiguration()
+    If rLoaded.HasErrors Then
+        ExportTemplates = rLoaded
+        Exit Function
+    End If
+
+    Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
+    ExportTemplates = ExportConfiguration(aTemplates, sFilePath)
+End Function
+
+
+Public Function DuplicateTemplate(ByVal sTemplate As String) As Result
+    DuplicateTemplate = CreateResult(, Array("DuplicateTemplate is not implemented."))
+End Function
+
+
+Private Sub NormalizeTemplateFields(ByRef rTemplate As TemplateConfig)
+    rTemplate.Template = Trim(rTemplate.Template)
+End Sub
+
+
+Private Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal sTemplate As String) As Long
+    FindTemplateIndex = -1
+    If Not HasArrayItems(aTemplates) Then Exit Function
+
+    Dim sSearchPath As String : sSearchPath = NormalizeTemplatePath(sTemplate)
+    Dim i As Long
+    For i = LBound(aTemplates) To UBound(aTemplates)
+        If NormalizeTemplatePath(aTemplates(i).Template) = sSearchPath Then
+            FindTemplateIndex = i
+            Exit Function
+        End If
+    Next i
+End Function
+
+
+Private Function NormalizeTemplatePath(ByVal sPath As String) As String
+    sPath = Trim(sPath)
+    If sPath = "" Then
+        NormalizeTemplatePath = ""
+        Exit Function
+    End If
+
+    If LCase(Left(sPath, 7)) = "file://" Then
+        sPath = ConvertFromURL(sPath)
+    End If
+
+    NormalizeTemplatePath = ConvertToURL(sPath)
+End Function
+
+
+Private Sub AppendTemplate(ByRef aTemplates() As TemplateConfig, ByRef rTemplate As TemplateConfig)
+    If HasArrayItems(aTemplates) Then
+        ReDim Preserve aTemplates(LBound(aTemplates) To UBound(aTemplates) + 1)
+        aTemplates(UBound(aTemplates)) = rTemplate
+    Else
+        ReDim aTemplates(0 To 0)
+        aTemplates(0) = rTemplate
+    End If
+End Sub
+
+</script:module>
