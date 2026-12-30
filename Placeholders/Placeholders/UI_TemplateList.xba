@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_TemplateList" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+Private Const CTRL_TEMPLATES_GRID = "gridTemplates"
+Private Const CTRL_ADD = "cmdAdd"
+Private Const CTRL_EDIT = "cmdEdit"
+Private Const CTRL_DELETE = "cmdDelete"
+Private Const CTRL_DUPLICATE = "cmdDuplicate"
+Private Const CTRL_PLACEHOLDERS = "cmdPlaceholders"
+Private Const CTRL_CLOSE = "cmdClose"
+
+Private mDialog As Object
+Private mTemplates() As TemplateConfig
+Private mIsRefreshing As Boolean
+
+
+Public Sub OpenTemplateList()
+    Call BuildTemplateListDialog()
+
+    mDialog.Execute()
+    mDialog.dispose()
+    Set mDialog = Nothing
+End Sub
+
+
+Private Sub BuildTemplateListDialog()
+    Dim oModel As Object : oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 430
+    oModel.Height = 235
+    oModel.Title = "Template configuration"
+
+    Call AddControl(oModel, "lblTemplates", "com.sun.star.awt.UnoControlFixedTextModel", 8, 7, 410, 12, "Configured templates")
+    Call AddControl(oModel, CTRL_ADD, "com.sun.star.awt.UnoControlButtonModel", 8, 201, 54, 18, "Add")
+    Call AddControl(oModel, CTRL_EDIT, "com.sun.star.awt.UnoControlButtonModel", 66, 201, 54, 18, "Edit")
+    Call AddControl(oModel, CTRL_DELETE, "com.sun.star.awt.UnoControlButtonModel", 124, 201, 60, 18, "Delete")
+    Call AddControl(oModel, CTRL_DUPLICATE, "com.sun.star.awt.UnoControlButtonModel", 188, 201, 70, 18, "Duplicate")
+    Call AddControl(oModel, CTRL_PLACEHOLDERS, "com.sun.star.awt.UnoControlButtonModel", 266, 201, 88, 18, "Placeholders")
+    Call AddControl(oModel, CTRL_CLOSE, "com.sun.star.awt.UnoControlButtonModel", 362, 201, 60, 18, "Close")
+
+    Dim oGridModel As Object : oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+    With oGridModel
+        .Name = CTRL_TEMPLATES_GRID
+        .PositionX = 8
+        .PositionY = 22
+        .Width = 414
+        .Height = 172
+        .ShowRowHeader = False
+        .SelectionModel = 1
+    End With
+    Call AddGridColumn(oGridModel, "Display name", 130)
+    Call AddGridColumn(oGridModel, "Template path", 280)
+    oModel.insertByName(CTRL_TEMPLATES_GRID, oGridModel)
+
+    oModel.getByName(CTRL_DUPLICATE).Enabled = False
+
+    mDialog = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    mDialog.setModel(oModel)
+
+    Dim oToolkit As Object : oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    mDialog.createPeer(oToolkit, Null)
+
+    mDialog.getControl(CTRL_TEMPLATES_GRID).addSelectionListener( _
+        CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.grid.XGridSelectionListener"))
+
+    mDialog.getControl(CTRL_ADD).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_EDIT).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_DELETE).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_DUPLICATE).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_PLACEHOLDERS).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_CLOSE).addActionListener(CreateUnoListener("loz_PH_Templates_", "com.sun.star.awt.XActionListener"))
+
+    Call RefreshTemplateList()
+End Sub
+
+
+Private Sub RefreshTemplateList()
+    Dim rLoaded As Result : rLoaded = TemplateManager.FetchTemplates()
+    If rLoaded.HasErrors Then
+        Call ShowErrors(rLoaded)
+        Exit Sub
+    End If
+
+    mTemplates = rLoaded.Data
+
+    Dim oGrid As Object : oGrid = mDialog.getControl(CTRL_TEMPLATES_GRID)
+    Dim oGridData As Object : oGridData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+    Dim i As Long
+
+    On Error Resume Next
+    oGrid.deselectAllRows()
+    On Error GoTo 0
+
+    If HasArrayItems(mTemplates) Then
+        For i = LBound(mTemplates) To UBound(mTemplates)
+            Dim sDisplayName As String : sDisplayName = Trim(mTemplates(i).DisplayName)
+            If sDisplayName = "" Then sDisplayName = mTemplates(i).Template
+            oGridData.addRow("", Array(sDisplayName, mTemplates(i).Template))
+            oGridData.updateCellToolTip(1, i - LBound(mTemplates), mTemplates(i).Template)
+        Next i
+    End If
+
+    oGrid.Model.GridDataModel = oGridData
+    If HasArrayItems(mTemplates) Then
+        mIsRefreshing = True
+        oGrid.selectRow(0)
+        mIsRefreshing = False
+        Call UpdateActionState()
+    Else
+        Call UpdateActionState()
+    End If
+End Sub
+
+
+Public Sub loz_PH_Templates_actionPerformed(oEvent As Object)
+    Dim rTemplate As TemplateConfig
+    Dim nIndex As Long
+
+    Select Case oEvent.Source.Model.Name
+        Case CTRL_ADD
+            Dim aEmptyPlaceholders() As Placeholder : ReDim aEmptyPlaceholders(0 To -1)
+            rTemplate = CreateTemplateConfig("", "", "", "", aEmptyPlaceholders)
+            Call OpenTemplateDialog(False, rTemplate)
+            Call RefreshTemplateList()
+
+        Case CTRL_EDIT
+            nIndex = GetSelectedTemplateIndex()
+            If nIndex < 0 Then
+                MsgBox "Select a template first.", 48, "Templates"
+                Exit Sub
+            End If
+            Call OpenTemplateDialog(True, mTemplates(nIndex))
+            Call RefreshTemplateList()
+
+        Case CTRL_DELETE
+            nIndex = GetSelectedTemplateIndex()
+            If nIndex < 0 Then
+                MsgBox "Select a template first.", 48, "Templates"
+                Exit Sub
+            End If
+            If MsgBox("Delete this template and all its placeholders?" & Chr(10) & mTemplates(nIndex).Template, 36, "Confirm template deletion") <> 6 Then Exit Sub
+
+            Dim rDeleted As Result : rDeleted = TemplateManager.DeleteTemplate(mTemplates(nIndex).Template)
+            If rDeleted.HasErrors Then
+                Call ShowErrors(rDeleted)
+            Else
+                Call RefreshTemplateList()
+            End If
+
+        Case CTRL_PLACEHOLDERS
+            nIndex = GetSelectedTemplateIndex()
+            If nIndex < 0 Then
+                MsgBox "Select a template first.", 48, "Templates"
+                Exit Sub
+            End If
+            Call OpenPlaceholderList(mTemplates(nIndex).Template)
+
+        Case CTRL_CLOSE
+            If Not IsNull(mDialog) Then mDialog.endExecute()
+    End Select
+End Sub
+
+
+Public Sub loz_PH_Templates_selectionChanged(oEvent As Object)
+    If mIsRefreshing Then Exit Sub
+    Call UpdateActionState()
+End Sub
+
+
+Public Sub loz_PH_Templates_disposing(oEvent As Object)
+End Sub
+
+
+Private Function GetSelectedTemplateIndex() As Long
+    GetSelectedTemplateIndex = -1
+    If Not HasArrayItems(mTemplates) Then Exit Function
+
+    On Error GoTo NoSelection
+    Dim aSelected As Variant : aSelected = mDialog.getControl(CTRL_TEMPLATES_GRID).getSelectedRows()
+    If UBound(aSelected) < 0 Then Exit Function
+
+    Dim nIndex As Long : nIndex = LBound(mTemplates) + CLng(aSelected(0))
+    If nIndex < LBound(mTemplates) Or nIndex > UBound(mTemplates) Then Exit Function
+    GetSelectedTemplateIndex = nIndex
+
+NoSelection:
+End Function
+
+
+Private Sub UpdateActionState()
+    Dim bHasSelection As Boolean : bHasSelection = (GetSelectedTemplateIndex() >= 0)
+    mDialog.getControl(CTRL_EDIT).Model.Enabled = bHasSelection
+    mDialog.getControl(CTRL_DELETE).Model.Enabled = bHasSelection
+    mDialog.getControl(CTRL_PLACEHOLDERS).Model.Enabled = bHasSelection
+End Sub
+
+</script:module>
