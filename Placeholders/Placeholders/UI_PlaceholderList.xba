@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="UI_PlaceholderList" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+Private Const CTRL_GRID = "gridPlaceholders"
+Private Const CTRL_ADD = "cmdAdd"
+Private Const CTRL_EDIT = "cmdEdit"
+Private Const CTRL_DELETE = "cmdDelete"
+Private Const CTRL_DUPLICATE = "cmdDuplicate"
+Private Const CTRL_CLOSE = "cmdClose"
+
+Private mDialog As Object
+Private mTemplate As String
+Private mPlaceholders() As Placeholder
+
+
+Public Sub OpenPlaceholderList(ByVal sTemplate As String)
+    mTemplate = sTemplate
+    Call BuildPlaceholderListDialog()
+    Call RefreshPlaceholderList()
+
+    mDialog.Execute()
+    mDialog.dispose()
+    Set mDialog = Nothing
+End Sub
+
+
+Private Sub BuildPlaceholderListDialog()
+    Dim oModel As Object : oModel = CreateUnoService("com.sun.star.awt.UnoControlDialogModel")
+    oModel.Width = 500
+    oModel.Height = 235
+    oModel.Title = "Placeholders"
+
+    Call AddControl(oModel, "lblTemplate", "com.sun.star.awt.UnoControlFixedTextModel", 8, 7, 480, 12, mTemplate)
+    Call AddControl(oModel, CTRL_ADD, "com.sun.star.awt.UnoControlButtonModel", 8, 201, 54, 18, "Add")
+    Call AddControl(oModel, CTRL_EDIT, "com.sun.star.awt.UnoControlButtonModel", 66, 201, 54, 18, "Edit")
+    Call AddControl(oModel, CTRL_DELETE, "com.sun.star.awt.UnoControlButtonModel", 124, 201, 60, 18, "Delete")
+    Call AddControl(oModel, CTRL_DUPLICATE, "com.sun.star.awt.UnoControlButtonModel", 188, 201, 70, 18, "Duplicate")
+    Call AddControl(oModel, CTRL_CLOSE, "com.sun.star.awt.UnoControlButtonModel", 434, 201, 58, 18, "Close")
+
+    Dim oGridModel As Object : oGridModel = oModel.createInstance("com.sun.star.awt.grid.UnoControlGridModel")
+    With oGridModel
+        .Name = CTRL_GRID
+        .PositionX = 8
+        .PositionY = 22
+        .Width = 484
+        .Height = 172
+        .ShowRowHeader = False
+        .SelectionModel = 1
+    End With
+    Call AddGridColumn(oGridModel, "Name", 80)
+    Call AddGridColumn(oGridModel, "ValueColumn", 110)
+    Call AddGridColumn(oGridModel, "Source document", 190)
+    Call AddGridColumn(oGridModel, "Range", 90)
+    oModel.insertByName(CTRL_GRID, oGridModel)
+    oModel.getByName(CTRL_DUPLICATE).Enabled = False
+
+    mDialog = CreateUnoService("com.sun.star.awt.UnoControlDialog")
+    mDialog.setModel(oModel)
+    Dim oToolkit As Object : oToolkit = CreateUnoService("com.sun.star.awt.ExtToolkit")
+    mDialog.createPeer(oToolkit, Null)
+
+    mDialog.getControl(CTRL_GRID).addSelectionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.grid.XGridSelectionListener"))
+    mDialog.getControl(CTRL_ADD).addActionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_EDIT).addActionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_DELETE).addActionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_DUPLICATE).addActionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.XActionListener"))
+    mDialog.getControl(CTRL_CLOSE).addActionListener(CreateUnoListener("loz_PH_Placeholders_", "com.sun.star.awt.XActionListener"))
+    Call UpdateActionState()
+End Sub
+
+
+Private Sub RefreshPlaceholderList()
+    Dim rLoaded As Result : rLoaded = PlaceholderManager.FetchPlaceholders(mTemplate)
+    If rLoaded.HasErrors Then
+        Call ShowErrors(rLoaded)
+        Exit Sub
+    End If
+
+    mPlaceholders = rLoaded.Data
+    Dim oGrid As Object : oGrid = mDialog.getControl(CTRL_GRID)
+    Dim oGridData As Object : oGridData = CreateUnoService("com.sun.star.awt.grid.DefaultGridDataModel")
+
+    If HasArrayItems(mPlaceholders) Then
+        Dim i As Long
+        For i = LBound(mPlaceholders) To UBound(mPlaceholders)
+            oGridData.addRow("", Array( _
+                mPlaceholders(i).Name, _
+                mPlaceholders(i).ValueColumn, _
+                mPlaceholders(i).SrcPath, _
+                mPlaceholders(i).SrcRange))
+            oGridData.updateCellToolTip(2, i - LBound(mPlaceholders), mPlaceholders(i).SrcPath)
+        Next i
+    End If
+
+    oGrid.Model.GridDataModel = oGridData
+    Call UpdateActionState()
+End Sub
+
+
+Public Sub loz_PH_Placeholders_actionPerformed(oEvent As Object)
+    Dim nIndex As Long : nIndex = GetSelectedPlaceholderIndex()
+
+    Select Case oEvent.Source.Model.Name
+        Case CTRL_ADD
+            Dim rEmpty As Placeholder : rEmpty = CreatePlaceholder("", "", "", "")
+            Call OpenPlaceholderDialog(False, rEmpty, mTemplate)
+            Call RefreshPlaceholderList()
+
+        Case CTRL_EDIT
+            If nIndex < 0 Then
+                MsgBox "Select a placeholder first.", 48, "Placeholders"
+                Exit Sub
+            End If
+            Call OpenPlaceholderDialog(True, mPlaceholders(nIndex), mTemplate)
+            Call RefreshPlaceholderList()
+
+        Case CTRL_DELETE
+            If nIndex < 0 Then
+                MsgBox "Select a placeholder first.", 48, "Placeholders"
+                Exit Sub
+            End If
+            If MsgBox("Delete placeholder {" & mPlaceholders(nIndex).Name & "}?", 36, "Confirm deletion") <> 6 Then Exit Sub
+
+            Dim rDeleted As Result : rDeleted = PlaceholderManager.DeletePlaceholder(mTemplate, mPlaceholders(nIndex).Name)
+            If rDeleted.HasErrors Then
+                Call ShowErrors(rDeleted)
+            Else
+                Call RefreshPlaceholderList()
+            End If
+
+        Case CTRL_CLOSE
+            If Not IsNull(mDialog) Then mDialog.endExecute()
+    End Select
+End Sub
+
+
+Public Sub loz_PH_Placeholders_selectionChanged(oEvent As Object)
+    Call UpdateActionState()
+End Sub
+
+
+Public Sub loz_PH_Placeholders_disposing(oEvent As Object)
+End Sub
+
+
+Private Function GetSelectedPlaceholderIndex() As Long
+    GetSelectedPlaceholderIndex = -1
+    If Not HasArrayItems(mPlaceholders) Then Exit Function
+
+    On Error GoTo NoSelection
+    Dim aSelected As Variant : aSelected = mDialog.getControl(CTRL_GRID).getSelectedRows()
+    If UBound(aSelected) < 0 Then Exit Function
+
+    Dim nIndex As Long : nIndex = LBound(mPlaceholders) + CLng(aSelected(0))
+    If nIndex < LBound(mPlaceholders) Or nIndex > UBound(mPlaceholders) Then Exit Function
+    GetSelectedPlaceholderIndex = nIndex
+
+NoSelection:
+End Function
+
+
+Private Sub UpdateActionState()
+    If IsNull(mDialog) Then Exit Sub
+    Dim bHasSelection As Boolean : bHasSelection = (GetSelectedPlaceholderIndex() >= 0)
+    mDialog.getControl(CTRL_EDIT).Model.Enabled = bHasSelection
+    mDialog.getControl(CTRL_DELETE).Model.Enabled = bHasSelection
+End Sub
+
+</script:module>
