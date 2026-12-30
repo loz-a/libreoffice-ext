@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="TemplateManagerHelpers" script:language="StarBasic" script:moduleType="normal">Option Explicit
+
+' Shared helpers for TemplateManager and PlaceholderManager.
+' Keeps template path normalization and lookup in one implementation.
+
+
+Public Function NormalizeTemplatePath(ByVal sPath As String) As String
+    sPath = Trim(sPath)
+    If sPath = "" Then
+        NormalizeTemplatePath = ""
+        Exit Function
+    End If
+
+    If LCase(Left(sPath, 7)) = "file://" Then
+        sPath = ConvertFromURL(sPath)
+    End If
+
+    NormalizeTemplatePath = ConvertToURL(sPath)
+End Function
+
+
+Public Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal sTemplate As String) As Long
+    FindTemplateIndex = -1
+    If Not HasArrayItems(aTemplates) Then Exit Function
+
+    Dim sSearchPath As String : sSearchPath = NormalizeTemplatePath(sTemplate)
+    Dim i As Long
+    For i = LBound(aTemplates) To UBound(aTemplates)
+        If NormalizeTemplatePath(aTemplates(i).Template) = sSearchPath Then
+            FindTemplateIndex = i
+            Exit Function
+        End If
+    Next i
+End Function
+
+</script:module>
