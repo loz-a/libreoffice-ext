@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="Result" script:language="StarBasic" script:moduleType="class">Option Explicit
+Option Compatible
+Option ClassModule
+
+Private _data As Variant
+Private _errors() As String
+Private _hasErrors As Boolean
+
+
+Private Sub Class_Initialize()
+    _data = Empty
+    _hasErrors = False
+    ReDim _errors(0 To -1)
+End Sub
+
+
+Public Property Get Ok() As Boolean
+    Ok = Not _hasErrors
+End Property
+
+
+Public Property Get HasErrors() As Boolean
+    HasErrors = _hasErrors
+End Property
+
+
+Public Property Get Data() As Variant
+    If IsObject(_data) Then
+        Set Data = _data
+    Else
+        Data = _data
+    End If
+End Property
+
+Public Property Let Data(ByVal vValue As Variant)
+    _data = vValue
+End Property
+
+Public Property Set Data(ByVal oValue As Object)
+    Set _data = oValue
+End Property
+
+
+Public Property Get Errors() As Variant
+    Errors = _errors
+End Property
+
+
+Public Sub AddError(ByVal sMessage As String)
+    If Trim(sMessage) = "" Then Exit Sub
+
+    If HasErrorItems() Then
+        ReDim Preserve _errors(LBound(_errors) To UBound(_errors) + 1)
+    Else
+        ReDim _errors(0 To 0)
+    End If
+
+    _errors(UBound(_errors)) = sMessage
+    _hasErrors = True
+End Sub
+
+
+Private Function HasErrorItems() As Boolean
+    HasErrorItems = False
+    On Error GoTo NoItems
+    HasErrorItems = (UBound(_errors) >= LBound(_errors))
+    Exit Function
+
+NoItems:
+    HasErrorItems = False
+End Function
+
+</script:module>
