@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE script:module PUBLIC "-//OpenOffice.org//DTD OfficeDocument 1.0//EN" "module.dtd">
+<script:module xmlns:script="http://openoffice.org/2000/script" script:name="TemplateEntity" script:language="StarBasic" script:moduleType="class">Option Explicit
+Option Compatible
+Option ClassModule
+
+Private _template As String
+Private _outputDirectory As String
+Private _outputFilenamePattern As String
+Private _displayName As String
+Private _placeholders As Variant
+
+
+Private Sub Class_Initialize()
+    _placeholders = Array()
+End Sub
+
+
+Public Property Get Template() As String
+    Template = _template
+End Property
+
+Public Property Let Template(ByVal vValue As String)
+    _template = vValue
+End Property
+
+
+Public Property Get OutputDirectory() As String
+    OutputDirectory = _outputDirectory
+End Property
+
+Public Property Let OutputDirectory(ByVal vValue As String)
+    _outputDirectory = vValue
+End Property
+
+
+Public Property Get OutputFilenamePattern() As String
+    OutputFilenamePattern = _outputFilenamePattern
+End Property
+
+Public Property Let OutputFilenamePattern(ByVal vValue As String)
+    _outputFilenamePattern = vValue
+End Property
+
+
+Public Property Get DisplayName() As String
+    DisplayName = _displayName
+End Property
+
+Public Property Let DisplayName(ByVal vValue As String)
+    _displayName = vValue
+End Property
+
+
+Public Property Get Placeholders() As Variant
+    Placeholders = _placeholders
+End Property
+
+Public Property Let Placeholders(ByVal vValue As Variant)
+    If Not IsArray(vValue) Then
+        Err.Raise 1001, "TemplateEntity.Placeholders", "Placeholders must be an array."
+    End If
+    _placeholders = vValue
+End Property
+
+
+Public Function Clone() As TemplateEntity
+    Dim oCopy As TemplateEntity
+    Set oCopy = New TemplateEntity
+
+    oCopy.Template = _template
+    oCopy.OutputDirectory = _outputDirectory
+    oCopy.OutputFilenamePattern = _outputFilenamePattern
+    oCopy.DisplayName = _displayName
+
+    Dim aCopies() As PlaceholderEntity
+    Dim i As Long
+    If HasItems(_placeholders) Then
+        ReDim aCopies(LBound(_placeholders) To UBound(_placeholders))
+        For i = LBound(_placeholders) To UBound(_placeholders)
+            Set aCopies(i) = _placeholders(i).Clone()
+        Next i
+    Else
+        ReDim aCopies(0 To -1)
+    End If
+
+    oCopy.Placeholders = aCopies
+    Set Clone = oCopy
+End Function
+
+
+Private Function HasItems(ByVal vItems As Variant) As Boolean
+    HasItems = False
+    If Not IsArray(vItems) Then Exit Function
+
+    On Error GoTo NoItems
+    HasItems = (UBound(vItems) >= LBound(vItems))
+    Exit Function
+
+NoItems:
+    HasItems = False
+End Function
+
+</script:module>
