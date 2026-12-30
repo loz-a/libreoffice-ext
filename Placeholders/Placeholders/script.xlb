@@ -3,7 +3,7 @@
   <library:element library:name="Main"/>
   <library:element library:name="Types"/>
   <library:element library:name="Helpers"/>
-  <library:element library:name="UI_Helpers"/>\n  <library:element library:name="UI_TemplateList"/>\n  <library:element library:name="UI_Template"/>
+  <library:element library:name="UI_Helpers"/>\n  <library:element library:name="UI_TemplateList"/>\n  <library:element library:name="UI_Template"/>\n  <library:element library:name="UI_PlaceholderList"/>\n  <library:element library:name="UI_Placeholder"/>
   <library:element library:name="UI_PlaceholderOptionsMainDialog"/>
   <library:element library:name="UI_PlaceholderOptionsEditDialog"/>
   <library:element library:name="PlaceholderManager"/>
