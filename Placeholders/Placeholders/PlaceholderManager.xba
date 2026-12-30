@@ -25,7 +25,7 @@ Public Function FetchPlaceholders(ByVal sTemplate As String) As Result
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
 
     If nTemplateIndex < 0 Then
         FetchPlaceholders = CreateResult(, Array("Template configuration was not found."))
@@ -44,7 +44,7 @@ Public Function FetchPlaceholder(ByVal sTemplate As String, ByVal sName As Strin
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nTemplateIndex < 0 Then
         FetchPlaceholder = CreateResult(, Array("Template configuration was not found."))
         Exit Function
@@ -72,7 +72,7 @@ Public Function AddPlaceholder(ByVal sTemplate As String, ByRef rPlaceholder As 
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nTemplateIndex < 0 Then
         AddPlaceholder = CreateResult(, Array("Template configuration was not found. Add the Template before adding placeholders."))
         Exit Function
@@ -108,7 +108,7 @@ Public Function EditPlaceholder(ByVal sTemplate As String, ByVal sOriginalName A
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nTemplateIndex < 0 Then
         EditPlaceholder = CreateResult(, Array("Template configuration for editing was not found."))
         Exit Function
@@ -164,7 +164,7 @@ Public Function DeletePlaceholder(ByVal sTemplate As String, ByVal sName As Stri
     End If
 
     Dim aTemplates() As TemplateConfig : aTemplates = rLoaded.Data
-    Dim nTemplateIndex As Long : nTemplateIndex = FindTemplateIndex(aTemplates, sTemplate)
+    Dim nTemplateIndex As Long : nTemplateIndex = TemplateManagerHelpers.FindTemplateIndex(aTemplates, sTemplate)
     If nTemplateIndex < 0 Then
         DeletePlaceholder = CreateResult(, Array("Template configuration for deletion was not found."))
         Exit Function
@@ -288,21 +288,6 @@ Private Sub NormalizePlaceholderFields(ByRef rPlaceholder As Placeholder)
 End Sub
 
 
-Private Function FindTemplateIndex(ByRef aTemplates() As TemplateConfig, ByVal sTemplate As String) As Long
-    FindTemplateIndex = -1
-    If Not HasArrayItems(aTemplates) Then Exit Function
-
-    Dim sSearchPath As String : sSearchPath = NormalizeTemplatePath(sTemplate)
-    Dim i As Long
-    For i = LBound(aTemplates) To UBound(aTemplates)
-        If NormalizeTemplatePath(aTemplates(i).Template) = sSearchPath Then
-            FindTemplateIndex = i
-            Exit Function
-        End If
-    Next i
-End Function
-
-
 Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sName As String) As Long
     FindPlaceholderIndex = -1
     If Not HasArrayItems(aItems) Then Exit Function
@@ -318,19 +303,7 @@ Private Function FindPlaceholderIndex(ByRef aItems() As Placeholder, ByVal sName
 End Function
 
 
-Private Function NormalizeTemplatePath(ByVal sPath As String) As String
-    sPath = Trim(sPath)
-    If sPath = "" Then
-        NormalizeTemplatePath = ""
-        Exit Function
-    End If
 
-    If LCase(Left(sPath, 7)) = "file://" Then
-        sPath = ConvertFromURL(sPath)
-    End If
-
-    NormalizeTemplatePath = ConvertToURL(sPath)
-End Function
 
 
 Private Function NormalizeValueColumn(ByVal sValue As String) As String
