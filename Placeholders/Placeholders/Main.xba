@@ -7,9 +7,8 @@
 ' Public API:
 '   ShowManager() - opens the template configuration dialog
 
-GlobalScope.BasicLibraries.LoadLibrary("ScriptForge")
-
 Public Sub ShowManager()
+    GlobalScope.BasicLibraries.LoadLibrary("ScriptForge")
     Call OpenTemplateList()
 End Sub
 
