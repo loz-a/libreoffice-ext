@@ -73,8 +73,8 @@ Public Sub ShowErrors(ByRef rResult As Result, Optional ByVal sTitle As String)
     If HasArrayItems(rResult.Errors) Then
         Dim i As Long
         For i = LBound(rResult.Errors) To UBound(rResult.Errors)
-            If sMessage <> "" Then sMessage = sMessage & Chr(10)
-            sMessage = sMessage & CStr(rResult.Errors(i))
+            If sMessage <> "" Then sMessage = sMessage &amp; Chr(10)
+            sMessage = sMessage &amp; CStr(rResult.Errors(i))
         Next i
     End If
 
